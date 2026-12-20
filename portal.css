@@ -1,0 +1,80 @@
+html{--chosen:#5142cd;--safe:env(safe-area-inset-top,0px);--edge:max(16px,env(safe-area-inset-left),env(safe-area-inset-right));--bottom:env(safe-area-inset-bottom,0px)}
+[hidden],.installBtn{display:none!important}.canInstall .installBtn{display:flex!important}
+#entry{min-height:100dvh;background:radial-gradient(ellipse at 92% 9%,var(--tint),transparent 62%),var(--bg);padding:calc(22px + var(--safe)) var(--edge) calc(22px + var(--bottom))}
+.portal{max-width:1180px;min-height:calc(100dvh - 44px - var(--safe) - var(--bottom));margin:auto;display:flex;flex-direction:column}
+.gateTop,.gateBottom,.legal,.userbar,.gateBrand,.installUI{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.gateTop,.gateBottom{justify-content:space-between}.gateBrand{font-size:1.32rem;letter-spacing:-.04em;font-weight:750;gap:10px}.gateBrand img{border-radius:10px}
+.gateGrid{display:grid;grid-template-columns:1fr 1.08fr;align-items:center;gap:6%;margin:auto 0;padding:52px 0}
+.gateGrid>*{min-width:0}.overline,.mock>small{font-size:.72rem;font-weight:750;letter-spacing:.15em;color:var(--accent)}
+.intro h1,.authCard h1,.welcomeBox h1{letter-spacing:-.058em;font-size:clamp(2.5rem,5.25vw,4.7rem);line-height:1.04;margin:18px 0 22px}
+.intro em{color:var(--accent);font-style:normal}
+.intro p,.authCard p,.welcomeBox p,#policy p{color:var(--sub);line-height:1.65;max-width:46ch;font-size:1.05rem}
+.gateButtons{display:flex;gap:10px;flex-wrap:wrap;margin:30px 0 14px}
+.gateGrid .btn,.welcomeBox .btn{min-height:46px;justify-content:center;white-space:normal}
+.gateArt{display:grid;place-items:center;min-height:510px;background:#d9dafe url(./mountains.jpg) 74% center/cover;border-radius:32px;padding:32px;isolation:isolate;position:relative;overflow:hidden}
+.gateArt:before{content:'';position:absolute;inset:0;background:linear-gradient(145deg,#eeecff88,transparent 55%,#3e2d8050);z-index:-1}
+.mock{width:min(365px,100%);background:color-mix(in srgb,var(--paper) 94%,transparent);backdrop-filter:blur(16px);border:1px solid #ffffff50;border-radius:20px;box-shadow:0 20px 46px #25204f30;padding:29px}
+.mock h2{margin:8px 0 16px;font-size:1.65rem;letter-spacing:-.045em}.mockrow{display:flex;gap:22px;border-top:1px solid var(--line);padding:15px 0;font-weight:600}.mockrow b{color:var(--accent);font-variant-numeric:tabular-nums}.mockrow small{display:block;color:var(--muted);margin-top:5px;font-weight:450}
+.authCard{max-width:440px;margin:auto;display:grid;gap:16px;background:var(--paper);border:1px solid var(--line);border-radius:22px;padding:clamp(20px,4vw,38px);box-shadow:var(--shadow)}
+.authCard h1,.welcomeBox h1{font-size:clamp(1.9rem,3vw,2.6rem);margin:0}.authCard p{margin:0;font-size:.95rem}.authCard .link{justify-content:center}.authCard input{min-height:45px;font-size:16px}
+#gateMessage{color:var(--red);overflow-wrap:anywhere}#gateMessage:empty{display:none}
+.gateBottom{padding:18px 0;border-top:1px solid var(--line)}.legal{justify-content:center}.installUI small{line-height:1.5}#policy{padding:25px}#syncWarn{position:fixed;inset:0 0 auto;z-index:200;background:#ffe899;color:#392909;padding:15px}#syncWarn button{text-decoration:underline}
+@media screen{
+#top{height:calc(var(--top) + 99px + var(--safe));padding-top:calc(42px + var(--safe));padding-bottom:54px}
+#stage{padding-top:calc(var(--top) + 120px + var(--safe));padding-bottom:calc(15px + var(--bottom));min-width:0}
+#rail{padding-top:var(--safe);padding-bottom:var(--bottom)}.toptools #saved,.toptools .profile{display:none}
+.userbar{position:absolute;inset:var(--safe) 0 auto;height:43px;padding:0 3%;background:var(--soft);justify-content:flex-end;flex-wrap:nowrap;font-size:.8rem}
+.userbar [data-sync]{margin-right:auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--sub)}
+.userbar .btn,.userbar .link{min-height:33px;font-size:.82rem;flex:none}
+.zeroState #rail{display:none}.zeroState #top{left:0;height:calc(76px + var(--safe));padding:var(--safe) var(--edge) 0}.zeroState .brand{width:auto;padding:0;min-width:0}.zeroState .userbar{position:static;background:none;padding:0}
+.zeroState #stage{margin:0;padding:calc(100px + var(--safe)) var(--edge) calc(20px + var(--bottom))}
+.welcome{margin:6vh auto 0;max-width:940px}.welcomeBox{padding:clamp(20px,5vw,58px);border-radius:22px;background:var(--paper);border:1px solid var(--line)}.welcomeBox h1{margin-top:18px}.welcomeBox h2{font-size:1rem;margin:32px 0 14px}.welcomeBox>.actions{margin-top:24px}
+@media(max-width:820px){.gateGrid{grid-template-columns:1fr;gap:32px;padding:38px 0}.authCard{width:100%}.authCard+.gateArt{display:none}.intro h1{font-size:clamp(2.5rem,9vw,4rem)}.gateArt{min-height:0;padding:22px}.gateGrid .intro{max-width:540px}.zeroState [data-sync]{display:none}.zeroState .brand{font-size:1rem}.userbar{gap:9px}.userbar .link .i{display:none}}
+@media(max-width:540px){.gateButtons .btn,.welcomeBox>.actions .btn{width:100%}.gateArt{padding:14px;border-radius:23px}.mock{padding:19px}.userbar .btn{font-size:.74rem;padding:6px}.userbar .btn .i{display:none}.zeroState .brand svg{width:24px}.zeroState .brand{gap:3px}.welcome{margin:0 auto}.mockrow{font-size:.88rem}.zeroState #top{gap:4px}.userbar [data-sync]{font-size:.72rem}.gateTop .btn{font-size:.8rem}.gateTop{gap:7px}.gateBrand{font-size:1.12rem}}
+}
+@media print{#entry,#syncWarn,#policy{display:none!important}}
+
+/* Keep controls readable even with a very light or dark account accent. */
+@media screen{
+  html{scroll-padding-top:calc(var(--top) + 108px + var(--safe))}
+  #review{scroll-margin-top:8px}
+  #entry,.welcomeBox,#policy,.installUI{overflow-wrap:anywhere}
+  .authCard,.gateArt{grid-template-columns:minmax(0,1fr)}
+  .authCard input{border-color:var(--muted)}
+  .mock{background-color:var(--paper)}
+  #syncWarn{padding:calc(12px + var(--safe)) var(--edge)}
+  #entry,.welcomeBox,.userbar,#policy{--accent:#5142cd}
+  .dark :is(#entry,.welcomeBox,.userbar,#policy){--accent:#beb6ff}
+  #entry .btn.primary,.welcomeBox .btn.primary,#policy .btn.primary{background:#5142cd;color:white}
+  #entry .btn.primary:hover,.welcomeBox .btn.primary:hover,#policy .btn.primary:hover{background:#4033a6}
+  @supports (color:oklch(from red l c h)){
+    html:is(.dark,:root) .btn.primary{background:oklch(from var(--chosen) min(l,.52) min(c,.2) h);color:white}
+    html .btn.primary:hover:not(:disabled){background:oklch(from var(--chosen) min(l,.45) min(c,.2) h)}
+  }
+}
+@media screen and (max-width:390px){
+  .mockrow{gap:12px}
+  .userbar{gap:6px;padding-inline:var(--edge)}
+  .userbar .btn{flex:0 1 auto;white-space:normal;line-height:1.15;padding-block:4px}
+  .userbar [data-sync]{flex:1 1 4rem;white-space:normal;line-height:1.2;max-height:3.6em}
+  .zeroState #top{flex-wrap:wrap;height:auto;min-height:calc(76px + var(--safe))}
+  .zeroState .userbar{margin-left:auto}
+  .zeroState #stage{padding-top:calc(138px + var(--safe))}
+}
+@media screen and (max-height:520px){
+  #top{height:calc(var(--top) + 87px + var(--safe));padding-bottom:44px}
+  #stage{padding-top:calc(var(--top) + 98px + var(--safe))}
+  .gateGrid{padding-block:20px}
+}
+@media print{
+  html,html.dark{scroll-padding-top:0;--muted:#444c63;--sub:#333d54;--ink:#141524;--paper:#fff;--line:#bec5d4}
+  body:has(dialog[open]){overflow:visible}
+  dialog::backdrop{display:none}
+}
+@media screen{
+#policy{max-width:min(92vw,490px);background:var(--paper);color:var(--ink);padding:24px;border:1px solid var(--line);border-radius:18px}
+#policy input{width:100%;font-size:16px}
+.syncConflict .userbar [data-sync]{display:block;max-height:none;white-space:normal;color:var(--red)}
+.syncConflict.zeroState #top{flex-wrap:wrap;height:auto;min-height:calc(80px + var(--safe))}
+.syncConflict.zeroState #stage{padding-top:calc(142px + var(--safe))}
+}
