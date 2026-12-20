@@ -36,7 +36,7 @@
     if (!response.ok) {
       const status = response.status;
       if (value?.code === '23505') throw conflict();
-      const message = path.startsWith(auth) && (value?.msg || value?.error_description || value?.message);
+      const message = (path.startsWith(auth) || path==='/functions/v1/pro') && (value?.msg || value?.error_description || value?.message);
       throw fail(status === 401 ? 'AUTH' : value?.error_code || value?.code || 'SERVER',
         message || 'Cloud request failed (' + status + ').', status);
     }
@@ -120,6 +120,7 @@
   const owner = s => '?owner_id=eq.' + encodeURIComponent(s.user.id);
   let recoverySession = null;
   window.cloud = Object.freeze({
+    pro(body) {return authorized(s => request('/functions/v1/pro',body,s.access_token));},
     async recoveryLink() {
       const hash = new URLSearchParams(location.hash.slice(1));
       if (!hash.has('access_token') && !hash.has('error')) return null;
@@ -185,6 +186,7 @@
       try {
         check(s);
         if (fresh.user?.id !== s.user.id) throw signedOut();
+        if(window.CLOUD_CONFIG.proTest===true)await request('/functions/v1/pro',{action:'release'},fresh.access_token);
         await request(rest + 'rpc/sortflow_delete_account', {}, fresh.access_token);
         if (current?.tag === s.tag) clear(s);
       } catch (e) { void revoke(fresh.access_token); throw e; }

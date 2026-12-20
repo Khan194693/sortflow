@@ -11765,8 +11765,8 @@ if(fmt==='md')return download(title+'.md',data.map(t=>'## '+t.name+'\n\n'+markdo
 let html='<h1>'+e(title)+'</h1>'+(!raw?'<p>'+e([range(p()),p().place,p().base].filter(Boolean).join(' · '))+'</p>':'')+data.flatMap(t=>splitTables(t,fmt==='pdf'?8:10)).map(({name,data})=>'<section><h2>'+e(name)+'</h2><table>'+data.map((r,i)=>'<tr>'+r.map(x=>i?'<td>'+e(x)+'</td>':'<th>'+e(x)+'</th>').join('')+'</tr>').join('')+'</table></section>').join('');
 if(fmt==='pdf')return printHtml(html);
 download(title+'.doc','\ufeff<!doctype html><html><head><meta charset="utf-8"><style>body{font-family:Arial;color:#262944}h1{color:#5d51c9}table{border-collapse:collapse;font-size:9pt;width:100%}td,th{border:1px solid #d6dae2;padding:5px;text-align:left}th{background:#eeeffb}</style></head><body>'+html+'</body></html>','application/msword')}
-async function backup(){let q=structuredClone(p()),inbox={converter:converted,text:drafts[q.id]||'',review:structuredClone(reviewStore[q.id]||[]),meta:metaStore[q.id]||''};toast('Preparing project backup…');for(let x of q.files){let f=await media(x.media);if(!f)throw Error('Missing image: '+x.name);x.data=await imageData(f)}
-download(q.name+'.json',JSON.stringify({format:'SortFlow-1',project:q,inbox},null,2),'application/json');toast('Backup ready.')}
+async function backup(forCloud=false){let q=structuredClone(p()),inbox={converter:converted,text:drafts[q.id]||'',review:structuredClone(reviewStore[q.id]||[]),meta:metaStore[q.id]||''};toast('Preparing project backup…');for(let x of q.files){let f=await media(x.media);if(!f)throw Error('Missing image: '+x.name);x.data=await imageData(f)}
+if(forCloud===true)return JSON.stringify({format:'SortFlow-1',project:q,inbox});download(q.name+'.json',JSON.stringify({format:'SortFlow-1',project:q,inbox},null,2),'application/json');toast('Backup ready.')}
 async function restore(f){const bad=()=>{throw Error('Choose a valid SortFlow JSON backup.')};
 let data;try{data=JSON.parse(await f.text(),(key,val)=>{if(key==='__proto__')bad();return val})}catch{bad()}
 const {format,project:q,inbox}=data||{};
@@ -12966,10 +12966,53 @@ session.wipe=async()=>{
  if(!window.indexedDB)return;
  await new Promise((ok,no)=>{const r=indexedDB.deleteDatabase('SortFlowMedia-'+(session.mediaID||session.user.id));r.onsuccess=ok;r.onerror=r.onblocked=()=>{alert('Close other tabs and clear this site’s image storage to finish removing local images.');ok()}})
 };
+const proEnabled=()=>session.remote&&window.CLOUD_CONFIG?.proTest===true&&location.origin==='https://sortflow.sortflow.workers.dev';
+async function proPanel(action='status',slot,el){
+ if(!proEnabled())return;
+ if(el)el.disabled=true;
+ try{
+ const call=async(action,options={})=>window.cloud.pro({action,slot,...options});
+ if(action==='checkout'||action==='portal'){
+ if(dirty||session.conflict())throw Error('Save your changes before leaving.');
+ await session.sync();
+ const url=new URL((await call(action)).url);
+ if(url.origin!==(action==='checkout'?'https://checkout.stripe.com':'https://billing.stripe.com'))throw Error('Unexpected billing address.');
+ location.assign(url.href);return
+ }
+ if(action==='save'){
+ if(!state.projects.length||!confirm('Save this project and its images to Supabase? This replaces any backup in slot '+slot+'.'))return;
+ const payload=await backup(true);
+ if(new Blob([payload]).size>3000000)throw Error('Backup exceeds 3 MB. Use the local JSON export.');
+ await call(action,{payload});toast('Cloud backup saved.')
+ }
+ if(action==='delete'){
+ if(!confirm('Permanently delete backup '+slot+'?'))return;
+ await call(action)
+ }
+ if(action==='read'||action==='copy'){
+ const {payload}=await call('read');if(!payload)throw Error('Backup no longer available.');
+ if(action==='read')download('SortFlow-'+slot+'.json',payload,'application/json');
+ else{closeModal();await restore(new Blob([payload]))}
+ return
+ }
+ const info=await call('status');
+ let body='<p><strong>Test mode · No real charges</strong></p><p>US$9.99 per month, renewing monthly until canceled. Five manual project backups, 3 MB each, including images. Cancel in Manage billing. After cancellation you can still download and delete backups.</p><div class="actions">'+
+ (!info.subscribed?btn('pro','Test subscription','','btn primary','checkout'):'')+
+ (info.customer?btn('pro','Manage billing','','btn','portal'):'')+btn('pro','Refresh','','btn','status')+'</div>';
+ for(let n=1;n<=5;n++){
+ const f=info.files.find(x=>x.slot===n);
+ if(!f&&!info.active)continue;
+ body+='<hr><strong>'+n+' · '+(f?e(f.label):'Empty slot')+'</strong><p>'+(f?e(new Date(f.saved).toLocaleString()):'')+'</p><div class="actions">'+
+ (info.active&&state.projects.length?btn('pro',f?'Replace with current project':'Save current project','','btn','save:'+n):'')+
+ (f?btn('pro','Restore as copy','','btn','copy:'+n)+btn('pro','Download JSON','','btn','read:'+n)+btn('pro','Delete','','link danger','delete:'+n):'')+'</div>'
+ }
+ modal('SortFlow Pro · Cloud backups',body)
+ }catch(err){toast(err.message)}finally{if(el)el.disabled=false}
+}
 function account(){
  modal('Account settings','<div class="row">'+tile('CircleUserRound')+'<strong>'+e(session.demo?'Demo workspace':session.user.email)+'</strong></div><p data-sync>'+e(dirty?'Unsaved':session.status())+'</p><p class="muted">'+(session.demo?'Demo data disappears on exit.':session.remote?'Your records sync with Supabase. Images remain on this device.':'Device profile only. This browser holds your data. Use a private, trusted device.')+'</p>'+
  formgrid(field('Display name','user',state.user,'text','required maxlength="80"')+field('Accent','accent',state.accent,'color')+field('Dark mode','dark',state.dark,'checkbox'))+
- '<hr><div class="actions">'+(state.projects.length?btn('preferences','Workspace & tags','Tags')+btn('guide','Quick Guide','BookOpen'):'')+btn('allData','Export All My Data (.json)','Download')+(session.remote?btn('syncNow','Retry sync','RefreshCw'):'')+'</div>'+
+ '<hr><div class="actions">'+(state.projects.length?btn('preferences','Workspace & tags','Tags')+btn('guide','Quick Guide','BookOpen'):'')+(proEnabled()?btn('pro','Pro cloud backups','','btn','status'):'')+btn('allData','Export All My Data (.json)','Download')+(session.remote?btn('syncNow','Retry sync','RefreshCw'):'')+'</div>'+
  (session.conflict()?'<p>Changes exist in two places. Export your copy before choosing.</p><div class="actions">'+btn('resolve','Use cloud copy','','btn','cloud')+btn('resolve','Keep this device’s changes','','btn','local')+'</div>':'')+'<hr>'+session.installUI()+session.legal()+'<hr><div class="actions">'+btn('leave',session.demo?'Exit Demo / Start My Own':'Log out','LogOut')+(session.demo?'':btn('wipe','Delete Account & Wipe Local Data','Trash2','link danger'))+'</div>',v=>{
  if(!v.user.trim())return 'Enter a display name.';closeModal();change(()=>Object.assign(state,{user:v.user.trim(),dark:v.dark,accent:color(v.accent)}))
  },'Save profile','medium')
@@ -13056,6 +13099,7 @@ case 'settings':account();break;
 case 'preferences':settings();break;
 case 'first':projectForm(null,null,d===''?3:+d,true);break;
 case 'firstImport':projectForm(null,null,3,true);{const create=onSave;onSave=async(...args)=>{let err=await create(...args);if(!err)go('inbox');return err}}break;
+case 'pro':await proPanel(k,Number(id),el);break;
 case 'wipe':wipeAccount();break;
 case 'leave':await session.exit();break;
 case 'syncNow':await session.sync();account();break;

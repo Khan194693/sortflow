@@ -27,7 +27,7 @@ async function showKey(code){
  await new Promise(ok=>{d.querySelector('#savedKey').onclick=()=>{d.oncancel=null;d.close();d.replaceChildren();ok()};d.showModal()})
 }
 function info(kind){
- const d=document.querySelector('#policy');d.innerHTML='<h2 id="policyTitle">'+(kind==='terms'?'Terms of use':'Privacy')+'</h2><p>'+(kind==='terms'?'Use SortFlow to plan projects you are authorized to manage. Check figures, provider availability and shared materials before relying on them. You control what you import, export and share.':'Demo records stay in memory until you leave. '+(api?'Account records and email are processed by the configured Supabase project. Project data is also cached in this browser.':'Device profiles and records stay in this browser. No email is sent. Anyone with access to this browser’s storage can inspect unencrypted data.')+' Images stay on this device. Exchange-rate refresh sends a public rate request. Opening a venue search shares the query with that site. Exports may contain private records. Deletion does not erase previously downloaded copies or other devices’ offline caches.')+'</p><p>Planning and organization only. SortFlow is not certified accounting or legal software.</p>'+btn('dismiss','Close');d.showModal()
+ const d=document.querySelector('#policy');d.innerHTML='<h2 id="policyTitle">'+(kind==='terms'?'Terms of use':'Privacy')+'</h2><p>'+(kind==='terms'?'Use SortFlow to plan projects you are authorized to manage. Check figures, provider availability and shared materials before relying on them. You control what you import, export and share.':'Demo records stay in memory until you leave. '+(api?'Account records and email are processed by the configured Supabase project. Project data is also cached in this browser.':'Device profiles and records stay in this browser. No email is sent. Anyone with access to this browser’s storage can inspect unencrypted data.')+' Images stay on this device unless you save a Pro backup, which uploads the project and images to Supabase. Stripe processes billing and receives your email when you start checkout. Exchange-rate refresh sends a public rate request. Opening a venue search shares the query with that site. Exports may contain private records. Deletion does not erase previously downloaded copies or other devices’ offline caches.')+'</p><p>Planning and organization only. SortFlow is not certified accounting or legal software.</p>'+btn('dismiss','Close');d.showModal()
 }
 async function connect(user,demo){
  if(!window.launchWorkspace){
@@ -136,7 +136,7 @@ root.addEventListener('submit',async e=>{
  if(!u)return screen('login','Confirm your email, then sign in.',email);
  if(u.code){await showKey(u.code);delete u.code}
  await connect(u,false)
- }catch(err){root.inert=false;form.querySelector('#gateMessage').textContent=err.message}finally{root.inert=false}
+ }catch(err){root.inert=false;form.querySelector('#gateMessage').textContent=/not authorized|email address not authorized|sending confirmation|sending recovery|email rate limit/i.test(err.message)?'Email delivery is unavailable. Try again later or explore the demo from the home page.':err.message}finally{root.inert=false}
 });
 async function start(){
  try{
