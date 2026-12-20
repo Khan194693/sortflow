@@ -10,7 +10,7 @@ if (!url && cloud) {
 url = new URL(url || original).href;
 if(!url.startsWith('https://') || !url.endsWith('/')) throw new Error('Use an HTTPS site URL ending in /.');
 await fs.rm(output,{recursive:true,force:true}); await fs.mkdir(output);
-const files=['index.html','portal.css','boot.js','session.js','workspace.js','config.js','cloud.js','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','mountains.jpg','social-preview.png','robots.txt','sitemap.xml','.nojekyll','_headers'];
+const files=['index.html','portal.css','boot.js','session.js','workspace.js','config.js','cloud.js','manifest.webmanifest','sw.js','icon-192.png','icon-512.png','mountains.jpg','social-preview.png','robots.txt','sitemap.xml','.nojekyll','_headers','googlea558ef911cc372d2.html'];
 for(const name of files){
  if(['index.html','robots.txt','sitemap.xml'].includes(name)){
   const s=await fs.readFile(name,'utf8');
