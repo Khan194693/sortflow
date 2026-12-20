@@ -3,7 +3,7 @@
 // directory, and WebKit rejects redirected cached navigation responses.
 const scope = new URL(self.registration.scope);
 const prefix = 'sf-shell-' + scope.href + '-';
-const cache = prefix + '4.0.4';
+const cache = prefix + '4.0.5';
 const assets = ['./','./portal.css','./boot.js','./session.js','./workspace.js','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./mountains.jpg'].map(p => new URL(p,scope).href);
 const valid = r => r && r.ok && !r.redirected && r.type !== 'opaqueredirect';
 self.addEventListener('install', e => e.waitUntil((async () => {
@@ -33,4 +33,8 @@ self.addEventListener('fetch', e => {
     // requested resource from the origin if the safe cache is unavailable.
     return fetch(r);
   })());
+});
+
+self.addEventListener('message', e => {
+  if (e.data === 'sortflow-shell-status' && e.ports[0]) e.ports[0].postMessage({canonicalNavigation:true,cache});
 });

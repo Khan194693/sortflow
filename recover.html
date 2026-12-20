@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Repair SortFlow offline storage</title><style>body{font-family:system-ui,sans-serif;background:#f7f8fb;color:#1c2136;margin:0;padding:24px}main{max-width:510px;margin:12vh auto;padding:32px;background:white;border-radius:20px;box-shadow:0 12px 50px #24204b12}a,button{display:inline-block;background:#5142cd;color:white;padding:13px 20px;border:0;border-radius:12px;font:inherit;text-decoration:none;cursor:pointer}p{line-height:1.55}</style></head>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Repair SortFlow offline storage</title><style>body{font-family:system-ui,sans-serif;background:#f7f8fb;color:#1c2136;margin:0;padding:24px}main{max-width:510px;margin:12vh auto;padding:32px;background:white;border-radius:20px;box-shadow:0 12px 50px #24204b12}a,button{display:inline-block;background:#5142cd;color:white;padding:13px 20px;border:0;border-radius:12px;font:inherit;text-decoration:none;cursor:pointer}p{line-height:1.55}[hidden]{display:none!important}</style></head>
 <body><main><img src="./icon-192.png" width="56" height="56" alt=""><h1>Repair SortFlow</h1><p>This refreshes the offline app files. Your personal projects, account and browser data are preserved.</p><p id="status" role="status">Checking for the updated offline app…</p><a id="open" href="./" hidden>Open SortFlow</a> <button id="retry" hidden>Try again</button></main>
 <script>
 async function repair(){
@@ -13,10 +13,19 @@ async function repair(){
   for(const key of await caches.keys())if(key.startsWith(prefix))await caches.delete(key);
   const reg=await navigator.serviceWorker.register('./sw.js',{updateViaCache:'none'});
   await reg.update();
-  await new Promise((resolve,reject)=>{
-    const start=Date.now();
-    const timer=setInterval(()=>{if(reg.active&&reg.active.state==='activated'){clearInterval(timer);resolve()}else if(Date.now()-start>20000){clearInterval(timer);reject(Error('Update took too long.'))}},200)
-  });
+  const deadline=Date.now()+25000;
+  let ready=false;
+  while(Date.now()<deadline&&!ready){
+    if(reg.active&&reg.active.state==='activated'){
+      ready=await new Promise(resolve=>{
+        const msg=new MessageChannel(),timer=setTimeout(()=>{msg.port1.close();resolve(false)},700);
+        msg.port1.onmessage=e=>{clearTimeout(timer);msg.port1.close();resolve(e.data?.canonicalNavigation===true)};
+        reg.active.postMessage('sortflow-shell-status',[msg.port2]);
+      });
+    }
+    if(!ready)await new Promise(resolve=>setTimeout(resolve,300));
+  }
+  if(!ready)throw Error('Updated service worker unavailable.');
   status.textContent='Updated. Your project data has been preserved.';link.hidden=false;
  }catch(e){status.textContent='Unable to finish the repair. Check the connection and try again. Your saved data has not been deleted.';retry.hidden=false;link.hidden=false}
 }
