@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 const output = 'dist';
-const original = 'https://khan194693.github.io/sortflow/';
+const original = 'https://sortflow.sortflow.workers.dev/';
 const cloud = process.env.CF_PAGES_URL;
 let url = process.env.SORTFLOW_SITE_URL;
 if (!url && cloud) {
