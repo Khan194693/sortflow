@@ -2,7 +2,7 @@
 
 SortFlow is an event and project operations planning app with an interactive showcase, budget and currency tools, team records, equipment, schedules and document exports.
 
-This repository contains the static prototype for evaluation. Device accounts use browser storage. Clear the demo before creating personal projects. Use a private browser profile on a trusted device. No live Supabase project has been configured.
+This repository contains the static prototype for evaluation. The hosted evaluation build uses Supabase accounts and per-user cloud workspace storage, with an offline browser cache. Demo data remains temporary and images remain device-local. Use a trusted browser. Public email registration and recovery depend on configuring a production SMTP provider.
 
 ## Preview
 Serve this folder over HTTPS or run `python3 -m http.server 8000` for local testing.

@@ -118,7 +118,28 @@
   }
   const table = rest + 'sortflow_workspaces';
   const owner = s => '?owner_id=eq.' + encodeURIComponent(s.user.id);
+  let recoverySession = null;
   window.cloud = Object.freeze({
+    async recoveryLink() {
+      const hash = new URLSearchParams(location.hash.slice(1));
+      if (!hash.has('access_token') && !hash.has('error')) return null;
+      history.replaceState(null, '', location.pathname + location.search);
+      if (hash.has('error')) throw fail('AUTH', 'This email link expired or is invalid. Request a new one.');
+      if (hash.get('type') !== 'recovery') return null;
+      const token = hash.get('access_token');
+      const user = await request(auth + 'user', undefined, token);
+      if (!user?.id || !user.email) throw signedOut();
+      recoverySession = {token, email:user.email};
+      return user.email;
+    },
+    hasRecoveryLink() {return !!recoverySession;},
+    async resetLink(email,password) {
+      const s=recoverySession;
+      if (!s || s.email.toLowerCase() !== email.toLowerCase()) throw fail('AUTH','Open the password reset link again.');
+      await request(auth + 'user', {password}, s.token, 'PUT');
+      recoverySession=null;
+      await revoke(s.token);
+    },
     async login(email, password) {
       const ticket = ++epoch;
       return accept(await passwordLogin(email, password), ticket);
