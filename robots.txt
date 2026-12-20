@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://khan194693.github.io/sortflow/sitemap.xml

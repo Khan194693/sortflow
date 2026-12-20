@@ -1,4 +1,4 @@
-const prefix='sf-shell-'+self.registration.scope+'-',cache=prefix+'4.0.1';
+const prefix='sf-shell-'+self.registration.scope+'-',cache=prefix+'4.0.2';
 const assets=['./index.html','./portal.css','./boot.js','./session.js','./workspace.js','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./mountains.jpg'].map(p=>new URL(p,self.registration.scope).href);
 self.addEventListener('install',e=>e.waitUntil(caches.open(cache).then(c=>c.addAll(assets.map(url=>new Request(url,{cache:'reload'}))))));
 self.addEventListener('activate',e=>e.waitUntil((async()=>{for(const k of await caches.keys())if(k.startsWith(prefix)&&k!==cache)await caches.delete(k);await self.clients.claim()})()));
