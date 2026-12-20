@@ -1,0 +1,97 @@
+import { handle } from "../supabase/functions/pro/index.ts";
+Deno.test("SortFlow test billing and backup access", async () => {
+  const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+  const original = fetch;
+  let status = "active", amount = 999, persisted: unknown = null;
+  const payload = JSON.stringify({
+    format: "SortFlow-1",
+    project: { name: "Sample" },
+  });
+  Deno.env.set("STRIPE_PRICE_ID", "price_test");
+  Deno.env.set("STRIPE_SECRET_KEY", "disabled");
+  const call = async (
+    action: string,
+    expected: number,
+    slot = 1,
+    token = "Bearer stub",
+  ) => {
+    const r = await handle(
+      new Request("https://example.test", {
+        method: "POST",
+        headers: {
+          origin: "https://sortflow.sortflow.workers.dev",
+          authorization: token,
+        },
+        body: JSON.stringify({ action, slot, payload, owner_id: "wrong" }),
+      }),
+    );
+    if (r.status !== expected) {
+      throw Error(action + " " + r.status + " expected " + expected);
+    }
+    return r.json();
+  };
+  globalThis.fetch = async (input, opts) => {
+    const u = String(input);
+    if (u.includes("/auth/v1/user")) {
+      return Response.json({
+        id,
+        email: "test@example.invalid",
+        email_confirmed_at: "confirmed",
+      });
+    }
+    if (u.includes("sf_customers?owner_id=eq." + id)) {
+      return Response.json([{ customer: "cus_test" }]);
+    }
+    if (u.includes("subscriptions?customer=cus_test")) {
+      return Response.json({
+        data: [{ status, items: { data: [{ price: { id: "price_test" } }] } }],
+      });
+    }
+    if (u.endsWith("sf_backups") && opts?.method === "POST") {
+      persisted = JSON.parse(String(opts.body));
+      return Response.json([persisted]);
+    }
+    if (u.includes("sf_backups?owner_id=eq." + id)) {
+      return Response.json([persisted]);
+    }
+    if (u.endsWith("prices/price_test")) {
+      return Response.json({
+        active: true,
+        unit_amount: amount,
+        currency: "usd",
+        recurring: {
+          interval: "month",
+          interval_count: 1,
+          usage_type: "licensed",
+        },
+      });
+    }
+    if (u.includes("checkout/sessions?")) return Response.json({ data: [] });
+    if (u.endsWith("checkout/sessions")) {
+      return Response.json({ url: "https://checkout.stripe.com/test" });
+    }
+    throw Error(u);
+  };
+  try {
+    await call("status", 503);
+    Deno.env.set("STRIPE_SECRET_KEY", "sk_test_fixture");
+    await call("status", 401, 1, "");
+    await call("save", 400, 6);
+    await call("save", 200);
+    await call("release", 409);
+    status = "past_due";
+    await call("save", 403);
+    status = "canceled";
+    await call("save", 403);
+    const r = await call("read", 200);
+    if (r.owner_id !== id || r.payload !== payload) {
+      throw Error("wrong owner or payload");
+    }
+    amount = 1000;
+    await call("checkout", 502);
+    amount = 999;
+    if (!(await call("checkout", 200)).url) throw Error("missing checkout");
+  } finally {
+    globalThis.fetch = original;
+  }
+});
