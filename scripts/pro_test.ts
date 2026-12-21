@@ -74,7 +74,14 @@ Deno.test("SortFlow test billing and backup access", async () => {
   };
   try {
     await call("status", 503);
-    Deno.env.set("STRIPE_SECRET_KEY", "sk_test_fixture");
+    for (const disabled of ["sk_live_fixture","rk_live_fixture","sk_test_fixture"]) {
+      Deno.env.set("STRIPE_SECRET_KEY",disabled);
+      await call("status",503);
+    }
+    Deno.env.set("STRIPE_SECRET_KEY", "rk_test_fixture");
+    Deno.env.set("SF_TEST_EMAIL","other@example.invalid");
+    await call("status",403);
+    Deno.env.set("SF_TEST_EMAIL","test@example.invalid");
     await call("status", 401, 1, "");
     await call("save", 400, 6);
     await call("save", 200);
