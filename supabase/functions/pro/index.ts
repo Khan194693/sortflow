@@ -16,7 +16,7 @@ export async function handle(req: Request) {
     price = env("STRIPE_PRICE_ID"),
     base = env("SUPABASE_URL"),
     admin = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (!key.startsWith("sk_test_") || !/^price_\w+$/.test(price)) {
+  if (!key.startsWith("rk_test_") || !/^price_\w+$/.test(price)) {
     return reply({ message: "Test billing is disabled." }, 503);
   }
   try {
@@ -29,6 +29,10 @@ export async function handle(req: Request) {
     const { id, email, email_confirmed_at } = await user.json();
     if (!email_confirmed_at || !email || !/^[a-f0-9-]{36}$/.test(id)) {
       return reply({}, 403);
+    }
+    const testers = env("SF_TEST_EMAIL").toLowerCase().split(",").map(x=>x.trim()).filter(Boolean);
+    if (!testers.includes(email.toLowerCase())) {
+      return reply({message:"Sandbox access is limited to verified testers."},403);
     }
     if (Number(req.headers.get("content-length")) > 3500000) {
       return reply({}, 413);
@@ -104,7 +108,7 @@ export async function handle(req: Request) {
       return reply({
         url: (await stripe("billing_portal/sessions", {
           customer,
-          return_url: site + "/",
+          return_url: site + "/?billing=sandbox",
         })).url,
       });
     }
@@ -146,8 +150,8 @@ export async function handle(req: Request) {
         customer,
         "line_items[0][price]": price,
         "line_items[0][quantity]": "1",
-        success_url: site + "/",
-        cancel_url: site + "/",
+        success_url: site + "/?billing=sandbox",
+        cancel_url: site + "/?billing=sandbox",
         expires_at: String(end),
       }, "sf-" + customer + "-" + end);
       return reply({ url: session.url });
