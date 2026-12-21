@@ -12966,7 +12966,7 @@ session.wipe=async()=>{
  if(!window.indexedDB)return;
  await new Promise((ok,no)=>{const r=indexedDB.deleteDatabase('SortFlowMedia-'+(session.mediaID||session.user.id));r.onsuccess=ok;r.onerror=r.onblocked=()=>{alert('Close other tabs and clear this site’s image storage to finish removing local images.');ok()}})
 };
-const proEnabled=()=>session.remote&&window.CLOUD_CONFIG?.proTest===true&&location.origin==='https://sortflow.sortflow.workers.dev';
+const proEnabled=()=>session.remote&&(window.CLOUD_CONFIG?.proTest===true||window.CLOUD_CONFIG?.proLive===true)&&location.origin==='https://sortflow.sortflow.workers.dev';
 async function proPanel(action='status',slot,el){
  if(!proEnabled())return;
  if(el)el.disabled=true;
@@ -12998,8 +12998,11 @@ async function proPanel(action='status',slot,el){
  return
  }
  const info=await call('status');
- let body='<p><strong>Test mode · No real charges</strong></p><p>US$9.99 per month, renewing monthly until canceled. Five manual project backups, 3 MB each, including images. Cancel in Manage billing. After cancellation you can still download and delete backups.</p><div class="actions">'+
- (!info.subscribed?btn('pro','Test subscription','','btn primary','checkout'):'')+
+ const test=window.CLOUD_CONFIG.proTest===true;
+ if(!test&&info.live!==true)throw Error('Live billing is not available yet.');
+ const plan=info.ending?'Cancellation scheduled · Access continues until the end of the paid period.':info.active?'Pro is active':info.subscribed?'Review your subscription in Manage billing.':info.sales===false?'New subscriptions are paused.':'SortFlow Pro';
+ let body=(test?'<p><strong>Test mode · No real charges</strong></p>':'')+'<p><strong>'+plan+'</strong></p><p>US$9.99 per month, renewing monthly until canceled. Five manual project backups, 3 MB each, including images. Cancel in Manage billing. After cancellation you can still download and delete backups.</p><div class="actions">'+
+ (!info.subscribed&&info.sales!==false?btn('pro',test?'Test subscription':'Subscribe · US$9.99/month','','btn primary','checkout'):'')+
  (info.customer?btn('pro','Manage billing','','btn','portal'):'')+btn('pro','Refresh','','btn','status')+'</div>';
  for(let n=1;n<=5;n++){
  const f=info.files.find(x=>x.slot===n);

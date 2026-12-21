@@ -120,7 +120,7 @@
   const owner = s => '?owner_id=eq.' + encodeURIComponent(s.user.id);
   let recoverySession = null;
   window.cloud = Object.freeze({
-    pro(body) {return authorized(s => request('/functions/v1/pro',body,s.access_token));},
+    pro(body) {return authorized(s => request('/functions/v1/pro',{...body,mode:window.CLOUD_CONFIG.proTest?'sandbox':'live'},s.access_token));},
     async recoveryLink() {
       const hash = new URLSearchParams(location.hash.slice(1));
       if (!hash.has('access_token') && !hash.has('error')) return null;
@@ -210,7 +210,10 @@
           // A billing customer row restricts deletion, including on the regular site.
           if(e.code!=='23503')throw e;
           check(s);
-          await request('/functions/v1/pro',{action:'release'},fresh.access_token);
+          // Only the sandbox tester may also have an old restricted customer record.
+          if(window.CLOUD_CONFIG.proLive)await request('/functions/v1/pro',{action:'release',mode:'live'},fresh.access_token);
+          try {await request('/functions/v1/pro',{action:'release',mode:'sandbox'},fresh.access_token)}
+          catch(err){if(!window.CLOUD_CONFIG.proLive||err.status!==403)throw err}
           check(s);
           await removeAccount();
         }

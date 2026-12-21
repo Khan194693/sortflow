@@ -4,3 +4,6 @@ if (location.origin === 'https://sortflow.sortflow.workers.dev' &&
     new URLSearchParams(location.search).get('billing') === 'sandbox') {
   window.CLOUD_CONFIG.proTest = true;
 }
+
+// Enable only after merchant activation and verification of the deployed live service.
+window.CLOUD_CONFIG.proLive = false;
