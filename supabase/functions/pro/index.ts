@@ -12,12 +12,17 @@ export async function handle(req: Request) {
   if (req.headers.get("origin") !== site) return reply({}, 403);
   if (req.method === "OPTIONS") return new Response(null, { headers });
   if (req.method !== "POST") return reply({}, 405);
-  const key = env("STRIPE_SECRET_KEY"),
-    price = env("STRIPE_PRICE_ID"),
+  if (Number(req.headers.get("content-length")) > 3500000) return reply({}, 413);
+  const input = await req.json().catch(() => null);
+  if (!input || !["live","sandbox",undefined].includes(input.mode)) return reply({},400);
+  const live = input.mode === "live";
+  const { action, slot, payload } = input;
+  const key = env(live ? "SF_LIVE_KEY" : "STRIPE_SECRET_KEY"),
+    price = env(live ? "SF_LIVE_PRICE" : "STRIPE_PRICE_ID"),
     base = env("SUPABASE_URL"),
     admin = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (!key.startsWith("rk_test_") || !/^price_\w+$/.test(price)) {
-    return reply({ message: "Test billing is disabled." }, 503);
+  if (!key.startsWith(live ? "rk_live_" : "rk_test_") || !/^price_\w+$/.test(price)) {
+    return reply({ message: live ? "Paid plans are not available yet." : "Test billing is disabled." }, 503);
   }
   try {
     const auth = req.headers.get("authorization");
@@ -31,16 +36,15 @@ export async function handle(req: Request) {
       return reply({}, 403);
     }
     const testers = env("SF_TEST_EMAIL").toLowerCase().split(",").map(x=>x.trim()).filter(Boolean);
-    if (!testers.includes(email.toLowerCase())) {
+    if (!live && !testers.includes(email.toLowerCase())) {
       return reply({message:"Sandbox access is limited to verified testers."},403);
     }
-    if (Number(req.headers.get("content-length")) > 3500000) {
-      return reply({}, 413);
-    }
-    const { action, slot, payload } = await req.json();
+    const sales = live ? env("SF_LIVE_SALES") === "enabled" : true;
+    if (!sales && action==="checkout") return reply({message:"New subscriptions are paused."},503);
+    const returnUrl=site+(live ? "/?billing=pro" : "/?billing=sandbox");
     const owner = "?owner_id=eq." + id;
     async function db(table: string, method = "GET", data?: object) {
-      const r = await fetch(base + "/rest/v1/sf_" + table, {
+      const r = await fetch(base + (live ? "/rest/v1/sf_live_" : "/rest/v1/sf_") + table, {
         method,
         headers: {
           apikey: admin,
@@ -98,7 +102,8 @@ export async function handle(req: Request) {
       db("backups" + owner + "&select=slot,label,saved&order=slot");
     if (action === "status") {
       return reply({
-        active,
+        active, sales, live,
+        ending: current.some((s:{cancel_at_period_end:boolean;cancel_at:number})=>s.cancel_at_period_end||!!s.cancel_at),
         customer: !!customer,
         subscribed: !!current.length,
         files: await files(),
@@ -108,7 +113,7 @@ export async function handle(req: Request) {
       return reply({
         url: (await stripe("billing_portal/sessions", {
           customer,
-          return_url: site + "/?billing=sandbox",
+          return_url: returnUrl,
         })).url,
       });
     }
@@ -130,7 +135,7 @@ export async function handle(req: Request) {
     if (action === "checkout" && !current.length) {
       const p = await stripe("prices/" + price);
       if (
-        !p.active || p.livemode || p.unit_amount !== 999 ||
+        !p.active || p.livemode !== live || p.unit_amount !== 999 ||
         p.currency !== "usd" || p.recurring?.interval !== "month" ||
         p.recurring.interval_count !== 1 ||
         p.recurring.usage_type !== "licensed"
@@ -138,7 +143,11 @@ export async function handle(req: Request) {
       const open = await stripe(
         "checkout/sessions?customer=" + customer + "&status=open",
       );
-      if (open.data.length) return reply({ url: open.data[0].url });
+      if (open.data.length) {
+        const existing=open.data.find((x:{metadata?:{sf_price:string};mode:string;livemode:boolean}) =>
+          x.mode==="subscription" && x.livemode===live && x.metadata?.sf_price===price);
+        return existing ? reply({url:existing.url}) : reply({message:"Another checkout is open. Please let it expire first."},409);
+      }
       const end = Math.floor(Date.now() / 1000 / 300) * 300 + 2400;
       if (
         !(await db("customers" + owner, "PATCH", {
@@ -147,11 +156,13 @@ export async function handle(req: Request) {
       ) throw Error();
       const session = await stripe("checkout/sessions", {
         mode: "subscription",
+        "metadata[sf_price]":price,
+        "metadata[sortflow]":id,
         customer,
         "line_items[0][price]": price,
         "line_items[0][quantity]": "1",
-        success_url: site + "/?billing=sandbox",
-        cancel_url: site + "/?billing=sandbox",
+        success_url: returnUrl,
+        cancel_url: returnUrl,
         expires_at: String(end),
       }, "sf-" + customer + "-" + end);
       return reply({ url: session.url });
