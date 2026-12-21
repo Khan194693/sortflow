@@ -3,7 +3,7 @@
 // directory, and WebKit rejects redirected cached navigation responses.
 const scope = new URL(self.registration.scope);
 const prefix = 'sf-shell-' + scope.href + '-';
-const cache = prefix + '4.1.0';
+const cache = prefix + '4.1.1';
 const assets = ['./','./portal.css','./boot.js','./session.js','./workspace.js','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./mountains.jpg'].map(p => new URL(p,scope).href);
 const valid = r => r && r.ok && !r.redirected && r.type !== 'opaqueredirect';
 self.addEventListener('install', e => e.waitUntil((async () => {
