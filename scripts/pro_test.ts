@@ -2,6 +2,7 @@ import { handle } from "../supabase/functions/pro/index.ts";
 Deno.test("SortFlow test billing and backup access", async () => {
   const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
   const original = fetch;
+  let live=false, wrongMode=false;
   let status = "active", amount = 999, persisted: unknown = null;
   const payload = JSON.stringify({
     format: "SortFlow-1",
@@ -22,7 +23,7 @@ Deno.test("SortFlow test billing and backup access", async () => {
           origin: "https://sortflow.sortflow.workers.dev",
           authorization: token,
         },
-        body: JSON.stringify({ action, slot, payload, owner_id: "wrong" }),
+        body: JSON.stringify({ mode:live?"live":"sandbox",action, slot, payload, owner_id: "wrong" }),
       }),
     );
     if (r.status !== expected) {
@@ -31,7 +32,8 @@ Deno.test("SortFlow test billing and backup access", async () => {
     return r.json();
   };
   globalThis.fetch = async (input, opts) => {
-    const u = String(input);
+    if(live && String(input).includes("/rest/v1/sf_") && !String(input).includes("/rest/v1/sf_live_"))throw Error("mixed billing records");
+    const u = String(input).replace("sf_live_","sf_");
     if (u.includes("/auth/v1/user")) {
       return Response.json({
         id,
@@ -56,7 +58,7 @@ Deno.test("SortFlow test billing and backup access", async () => {
     }
     if (u.endsWith("prices/price_test")) {
       return Response.json({
-        active: true,
+        active: true, livemode:wrongMode?!live:live,
         unit_amount: amount,
         currency: "usd",
         recurring: {
@@ -98,6 +100,21 @@ Deno.test("SortFlow test billing and backup access", async () => {
     await call("checkout", 502);
     amount = 999;
     if (!(await call("checkout", 200)).url) throw Error("missing checkout");
+    live=true;
+    Deno.env.set("SF_LIVE_PRICE","price_test");
+    Deno.env.set("SF_LIVE_KEY","rk_test_fixture");
+    await call("checkout",503);
+    Deno.env.set("SF_LIVE_KEY","rk_live_fixture");
+    Deno.env.set("SF_LIVE_SALES","off");
+    await call("checkout",503);
+    Deno.env.set("SF_TEST_EMAIL","");
+    Deno.env.set("SF_LIVE_SALES","enabled");
+    wrongMode=true;await call("checkout",502);
+    wrongMode=false;await call("checkout",200);
+    status="active";await call("save",200);
+    Deno.env.set("SF_LIVE_SALES","off");
+    if(!(await call("status",200)).active)throw Error("paused sales disabled existing subscribers");
+    await call("read",200);
   } finally {
     globalThis.fetch = original;
   }
