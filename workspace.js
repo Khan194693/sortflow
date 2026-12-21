@@ -12974,9 +12974,11 @@ async function proPanel(action='status',slot,el){
  const call=async(action,options={})=>window.cloud.pro({action,slot,...options});
  if(action==='checkout'||action==='portal'){
  if(dirty||session.conflict())throw Error('Save your changes before leaving.');
- await session.sync();
+ await session.requireSynced();
  const url=new URL((await call(action)).url);
  if(url.origin!==(action==='checkout'?'https://checkout.stripe.com':'https://billing.stripe.com'))throw Error('Unexpected billing address.');
+ await session.requireSynced();
+ if(el&&!el.isConnected)return;
  location.assign(url.href);return
  }
  if(action==='save'){
@@ -13009,10 +13011,24 @@ async function proPanel(action='status',slot,el){
  modal('SortFlow Pro · Cloud backups',body)
  }catch(err){toast(err.message)}finally{if(el)el.disabled=false}
 }
+function passwordDialog(){
+ modal('Change password','<p>Use a unique password. Other sessions will be signed out when their access expires.</p>'+
+ field('Current password','oldPassword','','password','required autocomplete="current-password" maxlength="160"')+
+ field('New password · 12+ characters','newPassword','','password','required autocomplete="new-password" minlength="12" maxlength="160"')+
+ field('Confirm new password','confirmPassword','','password','required autocomplete="new-password" minlength="12" maxlength="160"'),
+ async(v,form)=>{
+  if(v.newPassword!==v.confirmPassword)return 'The new passwords do not match.';
+  await session.requireSynced();
+  const ok=await window.cloud.changePassword(v.oldPassword,v.newPassword);
+  form.reset();closeModal();
+  if(ok)toast('Password updated. Other sessions cannot renew.');
+  else alert('Password changed, but other sessions could not be signed out. Please retry with a new password.');
+ },'Change password')
+}
 function account(){
  modal('Account settings','<div class="row">'+tile('CircleUserRound')+'<strong>'+e(session.demo?'Demo workspace':session.user.email)+'</strong></div><p data-sync>'+e(dirty?'Unsaved':session.status())+'</p><p class="muted">'+(session.demo?'Demo data disappears on exit.':session.remote?'Your records sync with Supabase. Images remain on this device.':'Device profile only. This browser holds your data. Use a private, trusted device.')+'</p>'+
  formgrid(field('Display name','user',state.user,'text','required maxlength="80"')+field('Accent','accent',state.accent,'color')+field('Dark mode','dark',state.dark,'checkbox'))+
- '<hr><div class="actions">'+(state.projects.length?btn('preferences','Workspace & tags','Tags')+btn('guide','Quick Guide','BookOpen'):'')+(proEnabled()?btn('pro','Pro cloud backups','','btn','status'):'')+btn('allData','Export All My Data (.json)','Download')+(session.remote?btn('syncNow','Retry sync','RefreshCw'):'')+'</div>'+
+ '<hr><div class="actions">'+(state.projects.length?btn('preferences','Workspace & tags','Tags')+btn('guide','Quick Guide','BookOpen'):'')+(session.remote?btn('passwordDialog','Change password','','btn'):'')+(proEnabled()?btn('pro','Pro cloud backups','','btn','status'):'')+btn('allData','Export All My Data (.json)','Download')+(session.remote?btn('syncNow','Retry sync','RefreshCw'):'')+'</div>'+
  (session.conflict()?'<p>Changes exist in two places. Export your copy before choosing.</p><div class="actions">'+btn('resolve','Use cloud copy','','btn','cloud')+btn('resolve','Keep this device’s changes','','btn','local')+'</div>':'')+'<hr>'+session.installUI()+session.legal()+'<hr><div class="actions">'+btn('leave',session.demo?'Exit Demo / Start My Own':'Log out','LogOut')+(session.demo?'':btn('wipe','Delete Account & Wipe Local Data','Trash2','link danger'))+'</div>',v=>{
  if(!v.user.trim())return 'Enter a display name.';closeModal();change(()=>Object.assign(state,{user:v.user.trim(),dark:v.dark,accent:color(v.accent)}))
  },'Save profile','medium')
@@ -13100,6 +13116,7 @@ case 'preferences':settings();break;
 case 'first':projectForm(null,null,d===''?3:+d,true);break;
 case 'firstImport':projectForm(null,null,3,true);{const create=onSave;onSave=async(...args)=>{let err=await create(...args);if(!err)go('inbox');return err}}break;
 case 'pro':await proPanel(k,Number(id),el);break;
+case 'passwordDialog':if(session.remote)passwordDialog();break;
 case 'wipe':wipeAccount();break;
 case 'leave':await session.exit();break;
 case 'syncNow':await session.sync();account();break;

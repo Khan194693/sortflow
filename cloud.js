@@ -145,6 +145,24 @@
       const ticket = ++epoch;
       return accept(await passwordLogin(email, password), ticket);
     },
+    async changePassword(oldPassword,newPassword) {
+      const s=current;
+      check(s);
+      if(!oldPassword||newPassword.length<12||newPassword.length>160||oldPassword===newPassword)
+        throw Error('Use a different password of 12 to 160 characters.');
+      const fresh=await passwordLogin(s.user.email,oldPassword);
+      try {
+        check(s);
+        if(fresh.user?.id!==s.user.id)throw signedOut();
+        await request(auth+'user',{password:newPassword},fresh.access_token,'PUT');
+        check(s);
+        persist(fresh,crypto.randomUUID());
+      } catch(e) {void revoke(fresh.access_token);throw e}
+      try {
+        await request(auth+'logout?scope=others',{},fresh.access_token);
+        return true;
+      } catch {return false}
+    },
     async signup(email, password) {
       const ticket = ++epoch;
       const result = await request(auth + 'signup', {email:email.trim(), password});
@@ -186,8 +204,16 @@
       try {
         check(s);
         if (fresh.user?.id !== s.user.id) throw signedOut();
-        if(window.CLOUD_CONFIG.proTest===true)await request('/functions/v1/pro',{action:'release'},fresh.access_token);
-        await request(rest + 'rpc/sortflow_delete_account', {}, fresh.access_token);
+        const removeAccount=()=>request(rest+'rpc/sortflow_delete_account',{},fresh.access_token);
+        try { await removeAccount(); }
+        catch(e) {
+          // A billing customer row restricts deletion, including on the regular site.
+          if(e.code!=='23503')throw e;
+          check(s);
+          await request('/functions/v1/pro',{action:'release'},fresh.access_token);
+          check(s);
+          await removeAccount();
+        }
         if (current?.tag === s.tag) clear(s);
       } catch (e) { void revoke(fresh.access_token); throw e; }
     },

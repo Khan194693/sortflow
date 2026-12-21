@@ -83,14 +83,20 @@ async function connect(user,demo){
    if(remove&&!api)await device.login(user.email,password);
    if(!demo&&!remove)await sync();
    if(flight)await flight;
-   if(!remove&&(failed||active.isDirty?.())&&!confirm('Some edits could not be saved. Exit anyway?'))return;
+   if(!remove&&(snap.pending||conflict||failed||active.isDirty?.())&&!confirm('Some edits may only be on this device. Export a copy before leaving. Exit anyway?'))return;
    if(!demo&&api){if(remove)await api.remove(password);else await api.logout()}
    active.closing=true;halt=true;clearTimeout(timer);if(!demo)sessionStorage.removeItem('sf4.current');
    if(remove){ls.removeItem(key);if(!api)ls.removeItem(profileKey(user.email));await active.wipe?.()}
    snap.data={};document.body.replaceChildren();location.replace(location.pathname+(demo?'#signup':'#login'));location.reload()
   }finally{leaving=false}
  }
- active={user,demo,mediaID,store,exit,status,sync,resolve,conflict:()=>conflict,remote,installUI,legal,device,failed:()=>failed};
+ active={user,demo,mediaID,store,exit,status,sync,resolve,
+  async requireSynced(){
+   if(!remote)throw Error('Sign in to your cloud account first.');
+   if(flight)await flight;
+   await sync();
+   if(halt||stale||failed||conflict||snap.pending||active.isDirty?.())throw Error('Wait for cloud sync or resolve the conflict in Account before continuing.');
+  },conflict:()=>conflict,remote,installUI,legal,device,failed:()=>failed};
  if(!demo){
   addEventListener('online',sync);addEventListener('visibilitychange',()=>{if(document.hidden)sync()});
   addEventListener('storage',e=>{if(remote&&e.key==='sortflow.auth.v1:'+new URL(window.CLOUD_CONFIG.url).origin){
