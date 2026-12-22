@@ -3,6 +3,7 @@ Deno.test("SortFlow test billing and backup access", async () => {
   const id = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
   const original = fetch;
   let live=false, wrongMode=false, outage=false, stripeCalls=0;
+  let requestedAt: string | null = null;
   let status = "active", amount = 999, persisted: unknown = null;
   const payload = JSON.stringify({
     format: "SortFlow-1",
@@ -46,7 +47,11 @@ Deno.test("SortFlow test billing and backup access", async () => {
       });
     }
     if (u.includes("sf_customers?owner_id=eq." + id)) {
-      return Response.json([{ customer: "cus_test" }]);
+      if (opts?.method==="PATCH" && u.includes("refund_requested_at=is.null")){
+        if(requestedAt)return Response.json([]);
+        requestedAt=JSON.parse(String(opts.body)).refund_requested_at;
+      }
+      return Response.json([{ customer: "cus_test", refund_requested_at:requestedAt }]);
     }
     if (u.includes("subscriptions?customer=cus_test")) {
       return Response.json({
@@ -94,6 +99,7 @@ Deno.test("SortFlow test billing and backup access", async () => {
     await call("status",403);
     await call("read",403);
     await call("delete",403);
+    await call("request_refund",403);
     Deno.env.set("SF_TEST_EMAIL","test@example.invalid");
     await call("status", 401, 1, "");
     await call("save", 400, 6);
@@ -135,6 +141,9 @@ Deno.test("SortFlow test billing and backup access", async () => {
     await call("checkout",502);
     await call("release",502);
     const count=stripeCalls;
+    await call("request_refund",401,1,"");
+    const first=await call("request_refund",200);
+    if(!first.requestedAt || (await call("request_refund",200)).requestedAt!==first.requestedAt)throw Error("Refund request timestamp lost");
     await call("read",401,1,"");
     await call("delete",400,0);
     if((await call("read",200)).payload!==payload)throw Error("Download unavailable");
