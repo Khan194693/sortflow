@@ -138,3 +138,13 @@ for (const path of ['recover.html', 'index.html', google, 'https://example.inval
 assert.equal(intercept('./', {headers:new Headers({authorization:'Bearer fixture'})}), undefined);
 assert.equal(intercept('./', {method:'POST'}), undefined);
 console.log('PASS manifest, icon sizes, ' + cache.size + ' offline assets, navigation and private request bypass');
+
+const originalAdd = store.addAll.bind(store);
+store.addAll = async requests => {
+  await originalAdd(requests);
+  cache.set(url('session.js'), new Response('/* previous policy */',{headers:{'Content-Type':'text/javascript'}}));
+};
+listeners.install({waitUntil(promise){install=promise;}});
+await assert.rejects(install,/Invalid offline resource/);
+assert.equal(cache.size,0);
+console.log('PASS mixed policy versions rejected during offline install');
