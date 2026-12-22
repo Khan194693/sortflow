@@ -54,6 +54,15 @@ export async function handle(req: Request) {
       if (!r.ok) throw Error("Storage unavailable");
       return await r.json();
     }
+    // A request records first contact only. No charges or refunds are made here.
+    if (action === "request_refund") {
+      const [updated] = await db("customers"+owner+"&refund_requested_at=is.null","PATCH",{
+        refund_requested_at:new Date().toISOString()
+      });
+      const record=updated || (await db("customers"+owner))[0];
+      if (!record?.refund_requested_at) return reply({message:"No billing record found."},404);
+      return reply({requestedAt:record.refund_requested_at});
+    }
     // Existing backups belong to the verified owner independently of billing.
     if (action === "read" || action === "delete") {
       if (!Number.isInteger(slot) || slot < 1 || slot > 5) return reply({}, 400);
@@ -124,7 +133,7 @@ export async function handle(req: Request) {
     );
     if (action === "status") {
       return reply({
-        active, sales, live,
+        active, sales, live, refundRequestedAt:row?.refund_requested_at || null,
         ending: current.some((s:{cancel_at_period_end:boolean;cancel_at:number})=>s.cancel_at_period_end||!!s.cancel_at),
         customer: !!customer,
         subscribed: !!current.length,
