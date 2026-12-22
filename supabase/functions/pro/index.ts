@@ -21,9 +21,6 @@ export async function handle(req: Request) {
     price = env(live ? "SF_LIVE_PRICE" : "STRIPE_PRICE_ID"),
     base = env("SUPABASE_URL"),
     admin = env("SUPABASE_SERVICE_ROLE_KEY");
-  if (!key.startsWith(live ? "rk_live_" : "rk_test_") || !/^price_\w+$/.test(price)) {
-    return reply({ message: live ? "Paid plans are not available yet." : "Test billing is disabled." }, 503);
-  }
   try {
     const auth = req.headers.get("authorization");
     if (!auth?.startsWith("Bearer ")) return reply({}, 401);
@@ -57,6 +54,26 @@ export async function handle(req: Request) {
       if (!r.ok) throw Error("Storage unavailable");
       return await r.json();
     }
+    // Existing backups belong to the verified owner independently of billing.
+    if (action === "read" || action === "delete") {
+      if (!Number.isInteger(slot) || slot < 1 || slot > 5) return reply({}, 400);
+      const path = "backups" + owner + "&slot=eq." + slot;
+      if (action === "read") return reply((await db(path))[0] || {});
+      await db(path, "DELETE");
+      return reply({ ok: true });
+    }
+    const files = () =>
+      db("backups" + owner + "&select=slot,label,saved&order=slot");
+    const unavailable = (saved: unknown[]) => reply({
+      active: false, sales: false, live, billingUnavailable: true, files: saved,
+    });
+    if (!key.startsWith(live ? "rk_live_" : "rk_test_") || !/^price_\w+$/.test(price)) {
+      if (action === "status") {
+        const saved = await files();
+        if (saved.length) return unavailable(saved);
+      }
+      return reply({ message: live ? "Paid plans are not available yet." : "Test billing is disabled." }, 503);
+    }
     async function stripe(
       path: string,
       data?: Record<string, string>,
@@ -64,6 +81,7 @@ export async function handle(req: Request) {
     ) {
       const r = await fetch("https://api.stripe.com/v1/" + path, {
         method: data ? "POST" : "GET",
+        signal: AbortSignal.timeout(8000),
         headers: {
           Authorization: "Bearer " + key,
           "Content-Type": "application/x-www-form-urlencoded",
@@ -84,12 +102,18 @@ export async function handle(req: Request) {
       )).id;
       await db("customers", "POST", { owner_id: id, customer });
     }
-    const list = customer
-      ? await stripe(
-        "subscriptions?customer=" + customer + "&status=all&limit=100",
-      )
-      : { data: [] };
-    if (list.has_more) throw Error();
+    let list;
+    try {
+      list = customer
+        ? await stripe(
+          "subscriptions?customer=" + customer + "&status=all&limit=100",
+        )
+        : { data: [] };
+      if (list.has_more || !Array.isArray(list.data)) throw Error("Billing unavailable");
+    } catch (error) {
+      if (action === "status") return unavailable(await files());
+      throw error;
+    }
     const current = list.data.filter((s: { status: string }) =>
       !["canceled", "incomplete_expired"].includes(s.status)
     );
@@ -98,8 +122,6 @@ export async function handle(req: Request) {
     ) =>
       s.status === "active" && s.items.data.some((i) => i.price.id === price)
     );
-    const files = () =>
-      db("backups" + owner + "&select=slot,label,saved&order=slot");
     if (action === "status") {
       return reply({
         active, sales, live,
@@ -168,12 +190,6 @@ export async function handle(req: Request) {
       return reply({ url: session.url });
     }
     if (!Number.isInteger(slot) || slot < 1 || slot > 5) return reply({}, 400);
-    const path = "backups" + owner + "&slot=eq." + slot;
-    if (action === "read") return reply((await db(path))[0] || {});
-    if (action === "delete") {
-      await db(path, "DELETE");
-      return reply({ ok: true });
-    }
     if (action !== "save" || !active) return reply({}, 403);
     if (
       typeof payload !== "string" ||
