@@ -3,7 +3,7 @@
 // directory, and WebKit rejects redirected cached navigation responses.
 const scope = new URL(self.registration.scope);
 const prefix = 'sf-shell-' + scope.href + '-';
-const cache = prefix + '4.5.0';
+const cache = prefix + '4.5.1';
 const assets = ['./','./portal.css','./boot.js','./session.js','./workspace.js','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./mountains.jpg'].map(p => new URL(p,scope).href);
 // A host may serve an HTML fallback with status 200 for a missing script.
 // Accept only complete, unredirected shell assets of the expected type.
@@ -16,13 +16,22 @@ const valid = (r, path) => {
   if (path.endsWith('.webmanifest')) return /^(application\/(manifest\+json|json|octet-stream))$/.test(mime);
   return mime.startsWith('image/');
 };
+// A rolling release may return older scripts with a valid MIME type.
+const required = new Map([
+  [new URL('./session.js',scope).href, 'Seven-day refund'],
+  [new URL('./workspace.js',scope).href, 'Request first-payment refund'],
+  [new URL('./boot.js',scope).href, 'Repair offline app']
+]);
+async function compatible(r,path){
+  return valid(r,path) && (!required.has(path) || (await r.clone().text()).includes(required.get(path)));
+}
 const fresh = path => new Request(path,{cache:'reload',redirect:'error'});
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(cache);
   try {
     await c.addAll(assets.map(fresh));
     for (const path of assets) {
-      if (!valid(await c.match(path),path)) throw new Error('Invalid offline resource: ' + path);
+      if (!await compatible(await c.match(path),path)) throw new Error('Invalid offline resource: ' + path);
     }
   } catch (error) {
     // Drop this failed release only. The previous working shell remains active.
@@ -53,7 +62,7 @@ self.addEventListener('fetch', e => {
     // Repair an evicted entry from its canonical path, never a URL containing
     // account recovery or billing parameters. Never persist arbitrary responses.
     const response = await fetch(fresh(path));
-    if (c && valid(response,path)) {
+    if (c && await compatible(response,path)) {
       try { await c.put(path,response.clone()); } catch { /* Quota is optional online. */ }
     }
     return response;
