@@ -13033,6 +13033,14 @@ async function proPanel(action='status',slot,el){
  if(el)el.disabled=true;
  try{
  const call=async(action,options={})=>window.cloud.pro({action,slot,...options});
+ if(action==='request_refund'){
+ const test=window.CLOUD_CONFIG.proTest===true;
+ if(!confirm((test?'Sandbox only. ':'')+'Request a full refund of your first payment? This records your request for manual review. To stop renewal, cancel separately in Manage billing.'))return;
+ const result=await call(action);
+ if(!result.requestedAt)throw Error('Request was not confirmed. Please retry.');
+ modal('Refund request recorded','<p>'+(test?'Test request only. ':'')+'Received '+e(new Date(result.requestedAt).toUTCString())+'. Keep this time for your records. Your request is awaiting manual review. No funds have moved.</p><p>To stop renewal, cancel separately in Manage billing.</p>'+btn('pro','Back to Pro','','btn','status'));
+ return
+ }
  if(action==='portal'){
  const url=new URL((await call(action)).url);
  if(url.origin!=='https://billing.stripe.com'||url.username||url.password)throw Error('Unexpected billing address.');
@@ -13069,8 +13077,9 @@ async function proPanel(action='status',slot,el){
  const test=window.CLOUD_CONFIG.proTest===true;
  if(!test&&info.live!==true)throw Error('Live billing is not available yet.');
  const plan=info.billingUnavailable?'Billing is temporarily unavailable. You can still access saved backups.':info.ending?'Cancellation scheduled · Access continues until the end of the paid period.':info.active?'Pro is active':info.subscribed?'Review your subscription in Manage billing.':info.sales===false?'New subscriptions are paused.':'SortFlow Pro';
- let body=(test?'<p><strong>Test mode · No real charges</strong></p>':'')+'<p><strong>'+plan+'</strong></p><p>US$9.99 per month, renewing monthly until canceled. Five manual project backups, 3 MB each, including images. Cancel in Manage billing. After cancellation you can still download and delete backups.</p><div class="actions">'+
+ let body=(test?'<p><strong>Test mode · No real charges</strong></p>':'')+'<p><strong>'+plan+'</strong></p><p>US$9.99 per month, renewing monthly until canceled. Five manual project backups, 3 MB each, including images. Cancel in Manage billing. After cancellation you can still download and delete backups.</p><p>Request a full refund within seven days of your first payment. Renewals are excluded from this offer. Statutory rights are unaffected. Refund requests and cancellation are separate.</p><button type="button" class="link" data-gate="terms">Terms &amp; refunds</button><div class="actions">'+
  (!info.billingUnavailable&&!info.subscribed&&info.sales!==false?btn('pro',test?'Test subscription':'Subscribe · US$9.99/month','','btn primary','checkout'):'')+
+ (info.refundRequestedAt?'<p>Refund requested '+e(new Date(info.refundRequestedAt).toUTCString())+'</p>':(info.customer||info.billingUnavailable)?btn('pro','Request first-payment refund','','btn','request_refund'):'')+
  (info.customer?btn('pro','Manage billing','','btn','portal'):'')+btn('pro','Refresh','','btn','status')+'</div>';
  for(let n=1;n<=5;n++){
  const f=info.files.find(x=>x.slot===n);

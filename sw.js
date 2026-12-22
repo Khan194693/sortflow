@@ -3,7 +3,7 @@
 // directory, and WebKit rejects redirected cached navigation responses.
 const scope = new URL(self.registration.scope);
 const prefix = 'sf-shell-' + scope.href + '-';
-const cache = prefix + '4.4.0';
+const cache = prefix + '4.5.0';
 const assets = ['./','./portal.css','./boot.js','./session.js','./workspace.js','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./mountains.jpg'].map(p => new URL(p,scope).href);
 // A host may serve an HTML fallback with status 200 for a missing script.
 // Accept only complete, unredirected shell assets of the expected type.
