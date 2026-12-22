@@ -1,0 +1,17 @@
+import {readFileSync} from 'node:fs';
+import {runInNewContext} from 'node:vm';
+import assert from 'node:assert/strict';
+const source=readFileSync(new URL('../workspace.js',import.meta.url),'utf8');
+const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
+const {csvFileRows, csv}=runInNewContext(section('function csvSeparator','function gridText')+section('function csvCell','function markdownText')+';({csvFileRows,csv})');
+const parse=s=>JSON.parse(JSON.stringify(csvFileRows(s)));
+const rows=[['Title','Comments','Cost'],['Total','comma, "quoted"\nline',''],['Second','\tinside','12.50']];
+assert.deepEqual(parse(csv(rows)),rows);
+assert.deepEqual(parse('\uFEFFsep=;\r\nName;Note\r\n" A ";"hello; there"'),[['Name','Note'],[' A ','hello; there']]);
+assert.deepEqual(parse('Name\tNote\nA\t"comma, here"'),[['Name','Note'],['A','comma, here']]);
+assert.throws(()=>parse('name,cost\na,"12'),/Unclosed quote/);
+assert.throws(()=>parse('"a"x,12'),/Unexpected text/);
+assert.throws(()=>parse(','.repeat(512)),/too large/);
+for(const risk of ['=SUM(A1)',' +1','\t@x','\u200b-1','＝formula'])assert.equal(parse(csv([[risk]]))[0][0],"'"+risk);
+assert.equal(parse(csv([[-17]]))[0][0],'-17');
+console.log('PASS CSV round trip, separators, multiline text, limits and formula guards');
