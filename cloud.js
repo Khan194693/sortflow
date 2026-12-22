@@ -210,12 +210,15 @@
           // A billing customer row restricts deletion, including on the regular site.
           if(e.code!=='23503')throw e;
           check(s);
-          // Only the sandbox tester may also have an old restricted customer record.
-          if(window.CLOUD_CONFIG.proLive)await request('/functions/v1/pro',{action:'release',mode:'live'},fresh.access_token);
-          try {await request('/functions/v1/pro',{action:'release',mode:'sandbox'},fresh.access_token)}
-          catch(err){if(!window.CLOUD_CONFIG.proLive||err.status!==403)throw err}
-          check(s);
-          await removeAccount();
+          // Retry after each release. Ordinary customers never need sandbox credentials.
+          const modes=window.CLOUD_CONFIG.proLive?['live','sandbox']:['sandbox'];
+          for(const mode of modes){
+            check(s);
+            await request('/functions/v1/pro',{action:'release',mode},fresh.access_token);
+            check(s);
+            try { await removeAccount(); break; }
+            catch(err){ if(err.code!=='23503'||mode==='sandbox')throw err; }
+          }
         }
         if (current?.tag === s.tag) clear(s);
       } catch (e) { void revoke(fresh.access_token); throw e; }

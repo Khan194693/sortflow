@@ -78,3 +78,22 @@ html{--chosen:#5142cd;--safe:env(safe-area-inset-top,0px);--edge:max(16px,env(sa
 .syncConflict.zeroState #top{flex-wrap:wrap;height:auto;min-height:calc(80px + var(--safe))}
 .syncConflict.zeroState #stage{padding-top:calc(142px + var(--safe))}
 }
+/* Keep the account forms evenly spaced and readable with text enlargement. */
+@media screen{
+  #entry .authCard .field+.field{margin-top:0}
+  #entry .authCard .field,#entry .authCard .link{min-width:0;white-space:normal}
+  #entry .authCard input{background:var(--paper);color:var(--ink)}
+  #entry .authCard input:focus-visible{border-color:var(--focus)}
+  #entry .gateButtons .btn:not(.primary),#entry .gateTop .btn{border-color:var(--muted)}
+  #entry .gateButtons .btn{min-width:0;max-width:100%}
+  #entry .authCard .link,#entry .legal .link{font-weight:600}
+  #policy{max-height:calc(100dvh - var(--safe) - var(--bottom) - 32px);overflow-y:auto;overscroll-behavior:contain}
+  #policy p{margin-block:14px}
+}
+@media screen and (max-width:820px),screen and (pointer:coarse){
+  #entry button,#policy button,.welcomeBox .link{min-height:44px;min-width:44px}
+  #entry .gateButtons .btn{min-height:48px}
+  #entry .authCard .link+.link{margin-top:-8px}
+  #entry .gateTop .btn{padding-inline:14px}
+  #entry .legal{gap:20px}
+}

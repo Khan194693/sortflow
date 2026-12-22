@@ -22,3 +22,13 @@ Use a dedicated Stripe sandbox. Sandbox requests accept only restricted test key
 3. Create a live USD 9.99 monthly licensed price. Configure SF_LIVE_PRICE and SF_LIVE_KEY in Supabase secrets only. Use a restricted live key for customers, subscriptions, prices, Checkout and portal sessions. Keep SF_LIVE_SALES disabled.
 4. Verify the signed-in status response for live mode and check billing settings. Only with launch approval, set proLive to true in config.js and increment the service worker cache version. Confirm the deployed panel shows sales paused. Set SF_LIVE_SALES to enabled only when ready for real purchases.
 5. To pause new checkouts, set SF_LIVE_SALES to disabled. Expire already open sessions in Stripe separately. Keep the keys and account panel available for existing subscribers. Monitor function errors, subscription failures, and database usage. Keep the original live price ID for entitlement checks.
+
+## Release 4.4 verification and restart plan
+
+Resume from the current main branch and compare against the release commit before uploading any changes. Keep live sales off during testing. The web build and the Supabase function have separate deployments.
+
+1. Run `node scripts/build.mjs && node scripts/smoke.mjs && node scripts/csv_test.mjs && node scripts/sync_test.mjs` with Node 22 or later. Run `deno test --allow-env scripts/pro_test.ts` in an isolated test process. These tests use synthetic accounts and billing responses.
+2. Publish the release files to GitHub and compare the Cloudflare deployment with dist. Deploy supabase/functions/pro/index.ts to the existing pro function in the same project. Do not copy production secrets into a client file.
+3. On the sandbox URL, verify that cancellation status and existing backups appear. Confirm the account export includes the backup list and flags unavailable images. Test a new backup in an empty slot, restore a copy, and check that the original remains intact. Confirm billing opens in a separate tab and checkout waits for sync.
+4. On an iPhone, open the site in Safari, add it to the Home Screen, reopen offline after one successful online load, then reconnect. Check the call sheet and sign-out PDF in portrait and landscape. Use a disposable project for conflict tests.
+5. Before accepting payments, confirm Google Search Console indexing, production email delivery and password recovery, backup retention and recovery procedures, a support contact, and owner-approved billing and refund terms. Follow the production rollout above only after merchant verification and explicit approval.

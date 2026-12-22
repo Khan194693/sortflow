@@ -38,42 +38,87 @@ async function connect(user,demo){
  if(!demo&&!ls)throw Error('Allow browser storage to use an account.');
  const mediaID=(api?'cloud.'+new URL(window.CLOUD_CONFIG.url).origin+'.':'local.')+user.id;
  const key='sf4.'+mediaID;
- let snap=demo?null:get(key),conflict=false,halt=false,timer,flight,changed=0,stale=false;
+ // Keep the last serialized snapshot so a delayed network response cannot
+ // clobber edits made by a different tab while this one was waiting.
+ let baseline=demo?null:ls.getItem(key),snap=JSON.parse(baseline||'null'),conflict=false,halt=false,timer,flight,changed=0,stale=false,failed=false;
+ function validate(record){
+  if(!record.data||typeof record.data!=='object'||Array.isArray(record.data)||!Number.isSafeInteger(record.version)||record.version<0)throw Error('Invalid saved account. Keep your browser data for recovery.');
+  if(record.data['sortflow.work.v1']!=null&&!Array.isArray(JSON.parse(record.data['sortflow.work.v1'])?.projects))throw Error('Workspace damaged. Keep your browser data for recovery.');
+ }
+ function sameData(a,b){
+  // Supabase JSONB may reorder workspace keys. Values are serialized strings.
+  return !!a&&!!b&&Object.keys(a).length===Object.keys(b).length&&Object.keys(a).every(k=>Object.hasOwn(b,k)&&a[k]===b[k])
+ }
+ function cache(record){
+  if(demo)return;
+  const raw=JSON.stringify(record);
+  if(stale||halt||ls.getItem(key)!==baseline){
+   stale=true;document.querySelector('#syncWarn').hidden=false;
+   throw Error('Workspace changed in another tab. Reload before editing.');
+  }
+  ls.setItem(key,raw);baseline=raw
+ }
  if(api&&!demo){
   try{const server=await api.load();
-   if(snap?.pending){conflict=server.version!==snap.version}
-   else if(server.data){snap={data:server.data,version:server.version,pending:false};put(key,snap)}
+   if(ls.getItem(key)!==baseline){baseline=ls.getItem(key);snap=JSON.parse(baseline||'null')}
+   if(snap?.pending&&!sameData(server.data,snap.data)){conflict=server.version!==snap.version}
+   else if(server.data){
+    const incoming={data:server.data,version:server.version,pending:false};
+    validate(incoming);
+    // A newer save may have completed during load.
+    if(!snap||snap.version<=server.version){cache(incoming);snap=incoming}
+   }
    else if(snap?.version)throw Error('Cloud workspace unavailable. Please sign in again.')
   }catch(e){if(!snap||(e.code!=='OFFLINE'&&!(e.status>=500)))throw e}
  }
- if(snap&&(!snap.data||typeof snap.data!=='object'||Array.isArray(snap.data)))throw Error('Invalid saved account. Keep your browser data for recovery.');
- if(snap?.data['sortflow.work.v1']!=null&&!Array.isArray(JSON.parse(snap.data['sortflow.work.v1'])?.projects))throw Error('Workspace damaged. Keep your browser data for recovery.');
+ if(snap)validate(snap);
  if(!demo&&!api)sessionStorage.setItem('sf4.current',JSON.stringify(user));
  snap??={data:{},version:0,pending:false};
  const remote=!!api&&!demo;
- const status=()=>demo?'Temporary demo':stale?'Another tab changed this account. Reload before editing.':conflict?'Sync conflict · Open Account':!remote?'Saved on this device':snap.pending?'Saved locally · sync pending':'Cloud synced';
+ const status=()=>demo?'Temporary demo':stale?'Another tab changed this account. Reload before editing.':conflict?'Sync conflict · Open Account':failed?'Device save failed · Export a copy':!remote?'Saved on this device':snap.pending?'Saved locally · sync pending':'Cloud synced';
  function paint(){document.querySelectorAll('[data-sync]').forEach(x=>x.textContent=status());document.body.classList?.toggle('syncConflict',conflict)}
- function persist(){if(stale||halt)throw Error('Reopen this account.');if(!demo)put(key,snap);paint()}
+ function persist(){if(stale||halt)throw Error('Reopen this account.');try{cache(snap);failed=false}catch(e){failed=true;throw e}finally{paint()}}
  async function sync(){
   if(!remote||!snap.pending||flight||halt||stale||conflict||!navigator.onLine)return flight;
+  if(ls.getItem(key)!==baseline){stale=true;paint();document.querySelector('#syncWarn').hidden=false;return}
   const n=changed;
   flight=(async()=>{try{let version=await api.save(structuredClone(snap.data),snap.version);if(halt||stale)return;
     snap.version=version;snap.pending=n!==changed;persist()
-   }catch(e){if(e.code==='AUTH'){halt=true;active.closing=true;document.body.replaceChildren();location.reload();return}if(e.code==='CONFLICT')conflict=true;paint()}
-   finally{flight=null;if(!halt&&!stale&&snap.pending&&!conflict)timer=setTimeout(sync,15000)}
+   }catch(e){if(e.code==='AUTH'){halt=true;active.closing=true;document.body.replaceChildren();location.reload();return}if(e.code==='CONFLICT'){
+    conflict=true;
+    // A previous save may have committed even if the response was lost.
+    try{
+     const server=await api.load();
+     if(!halt&&!stale&&sameData(server.data,snap.data)){
+      validate(server);snap.version=server.version;snap.pending=false;persist();conflict=false
+     }
+    }catch{/* Leave the conflict visible until the owner can reconcile it. */}
+   }paint()}
+   finally{
+    flight=null;
+    // The usual debounce may already have fired during a slow request.
+    // Upload newer edits promptly, while backing off on unchanged failures.
+    if(!halt&&!stale&&snap.pending&&!conflict){clearTimeout(timer);timer=setTimeout(sync,n===changed?15000:850)}
+   }
   })();return flight
  }
  const store={getItem:k=>snap.data[k]??null,setItem(k,v){
   if(halt||stale)throw Error('Account closed');
   if(snap.data[k]===v&&!failed)return;
-  snap.data[k]=v;changed++;snap.pending=remote;failed=true;persist();failed=false;
-  if(remote){clearTimeout(timer);timer=setTimeout(sync,850)}
+  snap.data[k]=v;changed++;snap.pending=remote;
+  // A full device cache must not suppress the cloud save. Keep surfacing
+  // the local write failure so the user knows offline storage is unavailable.
+  try{persist()}finally{if(remote&&!stale&&!halt){clearTimeout(timer);timer=setTimeout(sync,850)}}
  }};
- let failed=false;
  async function resolve(useLocal){
-  if(!remote||!conflict||!confirm(useLocal?'Replace the cloud copy with this device’s changes?':'Replace this device’s changes with the cloud copy?'))return;
-  const server=await api.load();if(!useLocal){put(key,{data:server.data||{},version:server.version,pending:false});location.reload();return}
-  snap.version=server.version;conflict=false;persist();await sync()
+  if(!remote||!conflict||halt||stale)return;
+  const n=changed,server=await api.load();
+  if(!conflict||n!==changed||halt||stale||ls.getItem(key)!==baseline)throw Error('Workspace changed. Check your edits and try again.');
+  if(!server.data)throw Error('Cloud copy unavailable. Export your local changes first.');
+  validate(server);
+  if(!confirm(useLocal?'Replace the cloud copy with this device’s changes?':'Replace this device’s changes with the cloud copy?'))return;
+  if(!useLocal){cache({data:server.data,version:server.version,pending:false});halt=true;active.closing=true;location.reload();return}
+  snap.version=server.version;persist();conflict=false;paint();await sync()
  }
  async function exit(remove=false,password=''){
   if(leaving)return;

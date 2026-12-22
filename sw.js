@@ -3,14 +3,32 @@
 // directory, and WebKit rejects redirected cached navigation responses.
 const scope = new URL(self.registration.scope);
 const prefix = 'sf-shell-' + scope.href + '-';
-const cache = prefix + '4.3.0';
+const cache = prefix + '4.4.0';
 const assets = ['./','./portal.css','./boot.js','./session.js','./workspace.js','./cloud.js','./config.js','./manifest.webmanifest','./icon-192.png','./icon-512.png','./mountains.jpg'].map(p => new URL(p,scope).href);
-const valid = r => r && r.ok && !r.redirected && r.type !== 'opaqueredirect';
+// A host may serve an HTML fallback with status 200 for a missing script.
+// Accept only complete, unredirected shell assets of the expected type.
+const valid = (r, path) => {
+  if (!r || r.status !== 200 || r.redirected || r.type === 'opaqueredirect') return false;
+  const mime = (r.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();
+  if (path === scope.href) return mime === 'text/html';
+  if (path.endsWith('.js')) return /^(text|application)\/(javascript|ecmascript|x-javascript)$/.test(mime);
+  if (path.endsWith('.css')) return mime === 'text/css';
+  if (path.endsWith('.webmanifest')) return /^(application\/(manifest\+json|json|octet-stream))$/.test(mime);
+  return mime.startsWith('image/');
+};
+const fresh = path => new Request(path,{cache:'reload',redirect:'error'});
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(cache);
-  await c.addAll(assets.map(url => new Request(url, {cache:'reload',redirect:'error'})));
-  // A failed precache must not replace a working offline shell.
-  for (const url of assets) if (!valid(await c.match(url))) throw new Error('Invalid offline resource');
+  try {
+    await c.addAll(assets.map(fresh));
+    for (const path of assets) {
+      if (!valid(await c.match(path),path)) throw new Error('Invalid offline resource: ' + path);
+    }
+  } catch (error) {
+    // Drop this failed release only. The previous working shell remains active.
+    await caches.delete(cache);
+    throw error;
+  }
   await self.skipWaiting();
 })()));
 self.addEventListener('activate', e => e.waitUntil((async () => {
@@ -26,12 +44,19 @@ self.addEventListener('fetch', e => {
   const path = r.mode === 'navigate' && url.pathname === scope.pathname ? scope.href : r.url;
   if (!assets.includes(path)) return;
   e.respondWith((async () => {
-    const c = await caches.open(cache);
-    const cached = await c.match(path);
-    if (valid(cached)) return cached;
-    // Do not return old redirected cache objects to Safari. Fetch the
-    // requested resource from the origin if the safe cache is unavailable.
-    return fetch(r);
+    let c;
+    try {
+      c = await caches.open(cache);
+      const cached = await c.match(path);
+      if (valid(cached,path)) return cached;
+    } catch { /* Storage restrictions should not block online use. */ }
+    // Repair an evicted entry from its canonical path, never a URL containing
+    // account recovery or billing parameters. Never persist arbitrary responses.
+    const response = await fetch(fresh(path));
+    if (c && valid(response,path)) {
+      try { await c.put(path,response.clone()); } catch { /* Quota is optional online. */ }
+    }
+    return response;
   })());
 });
 

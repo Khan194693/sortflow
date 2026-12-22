@@ -11578,11 +11578,53 @@ const sample=()=>[
 'Note: Leave guest welcome packs at reception.',
 'Gear: 6 Radios | ready 4 | Renting | USD 22 | assigned to Mia Chen'
 ].join('\n');
-function parseCSV(s,sep=','){let rows=[],row=[],v='',quoted=false;
-for(let i=0;i<s.length;i++){let c=s[i];if(c==='"'&&quoted&&s[i+1]==='"'){v+='"';i++}else if(c==='"'&&(quoted||!v))quoted=!quoted;else if(!quoted&&(c===sep||c==='\n'||c==='\r')){row.push(v.trim());v='';if(c!==sep){if(row.some(Boolean))rows.push(row);row=[];if(c==='\r'&&s[i+1]==='\n')i++}}else v+=c}row.push(v.trim());if(row.some(Boolean))rows.push(row);return rows}
+// Detect the separator in the first logical row, ignoring tabs and commas inside quoted cells.
+function csvSeparator(text){
+ let quoted=false,commas=0,semis=0;
+ for(let i=0;i<text.length;i++){
+  const c=text[i];
+  if(c==='"'){if(quoted&&text[i+1]==='"')i++;else quoted=!quoted;continue}
+  if(quoted)continue;
+  if(c==='\t')return '\t';
+  if(c==='\r'||c==='\n')break;
+  if(c===',')commas++;
+  if(c===';')semis++
+ }
+ return semis>commas?';':','
+}
+function parseCSV(s,sep=',',strict=false){
+ let rows=[],row=[],v='',quoted=false,closed=false,cells=0;
+ const finish=(end)=>{
+  if(strict&&(row.length>=512||++cells>250000||rows.length>=50000))throw Error('CSV too large. Split it into smaller sheets of up to 512 columns, 50,000 rows and 250,000 cells.');
+  row.push(closed?v:v.trim());v='';closed=false;
+  if(end){if(row.some(Boolean)||row.length>1)rows.push(row);row=[]}
+ };
+ for(let i=0;i<s.length;i++){
+  const c=s[i];
+  if(quoted){
+   if(c!=='"')v+=c;
+   else if(s[i+1]==='"'){v+='"';i++}
+   else{quoted=false;closed=true}
+  }else if(c===sep||c==='\n'||c==='\r'){
+   finish(c!==sep);
+   if(c==='\r'&&s[i+1]==='\n')i++
+  }else if(closed&&/[ \t]/.test(c))continue;
+  else if(closed&&strict)throw Error('Unexpected text after a closing quote in CSV row '+(rows.length+1)+'.');
+  else if(c==='"'&&!v&&!closed)quoted=true;
+  else v+=c
+ }
+ if(quoted&&strict)throw Error('Unclosed quote in CSV row '+(rows.length+1)+'. Check the file and try again.');
+ if(row.length||v||closed)finish(true);
+ return rows
+}
+function csvFileRows(s){
+ const text=s.replace(/^\uFEFF/,'').replace(/^(?:\r?\n)+/,'');
+ const directive=text.match(/^sep=([,;\t])(?:\r\n?|\n)/i);
+ return parseCSV(directive?text.slice(directive[0].length):text,directive?.[1]||csvSeparator(text),true)
+}
 function gridText(s){let text=s.trim(),lines=text.split(/\r?\n/);if(!text)return [];
 if(/^\|/.test(text)||/^\s*\|?[\s:|-]*---/.test(lines[1]||''))return lines.filter(x=>!/^[\s|:-]+$/.test(x)).map(x=>x.replace(/^\||\|$/g,'').split(/(?<!\\)\|/).map(x=>x.replace(/\\\|/g,'|').trim()));
-return parseCSV(text,text.includes('\t')?'\t':',')}
+const raw=s.replace(/^\uFEFF/,'').replace(/^(?:\r?\n)+/,'');return parseCSV(raw,csvSeparator(raw))}
 const marks={'€':'EUR','$':'USD','£':'GBP','¥':'JPY','₹':'INR','₸':'KZT','₩':'KRW','₽':'RUB','₺':'TRY','₴':'UAH','₫':'VND','฿':'THB','₱':'PHP','₪':'ILS'};
 function detectMoney(s){
 const cur='(?:['+Object.keys(marks).join('')+']|\\b(?:'+currencies.join('|')+')\\b)',n='(\\d[\\d.,\\u00a0]*(?:[ ]\\d{3})*)',re=new RegExp('('+cur+')\\s*'+n,'i'),m=s.match(re)||s.match(new RegExp('()()'+n+'\\s*('+cur+')','i'));if(!m)return {currency:p().base,amount:'',match:''};let c=(m[1]||m[4]).toUpperCase(),v=(m[2]||m[3]).replace(/\s/g,'').replace(/[.,]$/,'');if(/,\d{1,2}$/.test(v))v=v.replace(/\./g,'').replace(',','.');else v=v.replace(/,/g,'');return {currency:marks[c]||c,amount:num(v),match:m[0]}}
@@ -11744,7 +11786,13 @@ return tabs+'<div class="card cardpad block"><h2>Export project data</h2><p clas
 function formatButtons(raw=false){return '<div class="actions">'+[['xlsx','Excel .xlsx','FileSpreadsheet'],['pdf','Print / PDF','Printer'],['doc','Word .doc','FileText'],['csv','CSV','FileSpreadsheet'],['md','Markdown','FileDown']].map(([k,t,i])=>btn('export',t,i,'btn',(raw?'raw:':'')+k)).join('')+(raw?btn('copyTable','Copy table','Copy'):'')+'</div>'}
 function download(name,data,type='text/plain'){const b=data instanceof Blob?data:new Blob([data],{type}),a=document.createElement('a'),url=URL.createObjectURL(b);a.href=url;a.download=name.replace(/[\\/:*?"<>|]+/g,'-');document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000)}
 const columns={gear:'name needed ready missing sourceType status owner body storage amount currency deviceId deviceType channel callSign devicePhone tested returned outTime inTime outInitials inInitials condition tags baseAmount base rate',people:'name role preset lead rateType shift units liveStatus visibility email phone backup amount currency status time until body tags baseQuote base rate',venues:'name address url platform capacity contact status time until amount currency pros cons backup planB specs active tags',schedule:'cueNumber name start end localStart localEnd staffRole owner location comms status body',expenses:'name category planned actual currency rate basePlanned baseAmount base status due dueTime deadlineType paid receipt tags entryType approval invoice method owner variance',income:'name amount currency rate baseAmount base status due dueTime paid tags category approval invoice method owner baseActual variance',tasks:'name phase owner due priority done milestone tags',notes:'name kind body severity tags checks link pin ack public updated',files:'name tag body link include tags'};
-const csvCell=v=>'"'+String(typeof v==='string'&&/^[\s]*[=@+\-]/.test(v)?"'"+v:v).replace(/"/g,'""')+'"',csv=rows=>rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
+// Keep numeric values numeric. Treat all other values as untrusted, including arrays from imported JSON.
+function csvCell(value){
+ const text=String(value??'');
+ const guard=typeof value!=='number'&&/^[\s\x00-\x1f\x7f\u200b-\u200f]*[=@+\-＝＠＋－]/u.test(text);
+ return '"'+(guard?"'":'')+text.replace(/"/g,'""')+'"'
+}
+const csv=rows=>rows.map(r=>r.map(csvCell).join(',')).join('\r\n');
 function markdownText(v){
  return String(v??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replace(/[\\`\[\]*_~|]/g,'\\$&').replace(/\r\n?|\n/g,'<br>')
 }
@@ -11790,7 +11838,7 @@ if(['expenses','income','people','venues'].includes(k)&&!currencies.includes(x.c
 if(k==='schedule'&&(![x.start,x.end].every(v=>!v||typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(v)&&isFinite(instant(v,q.tz)))))bad();
 if(['start','end','paid','due','time'].some(k=>x[k]&&typeof x[k]!=='string'))bad();if(x.link&&(typeof x.link!=='string'||x.link.split(':').length!==2||!types.includes(x.link.split(':')[0]))||x.history&&!Array.isArray(x.history)||x.checked&&!Array.isArray(x.checked)||x.checks&&typeof x.checks!=='string'||x.tags&&typeof x.tags!=='string'||x.rate&&typeof x.rate!=='number')bad()}}
 for(let x of q.files){if(!/^data:image\/(jpeg|png|gif|webp|avif|bmp);base64,/i.test(x.data))bad();let bytes=Uint8Array.from(atob(x.data.split(',')[1]),c=>c.charCodeAt(0)),blob=new Blob([bytes],{type:x.data.slice(5,x.data.indexOf(';'))});let stored=await storeImage(blob,x.tag);x.media=stored.media;delete x.data}
-q.id=uid();if(state.projects.some(x=>x.name===q.name))q.name+=' (restored)';change(()=>{if(inbox){if(typeof inbox.converter==='string'){try{localStorage.setItem('sortflow.converter.'+q.id,JSON.stringify(inbox.converter))}catch{}}drafts[q.id]=inbox.text;reviewStore[q.id]=inbox.review;metaStore[q.id]=inbox.meta||''}state.projects.unshift(q);state.active=q.id;upgradeWorkspace();resetView()},'Restored as a separate project.')}
+q.id=uid();if(state.projects.some(x=>x.name===q.name))q.name+=' (restored)';change(()=>{if(inbox){if(typeof inbox.converter==='string'){try{localStorage.setItem('sortflow.converter.'+q.id,JSON.stringify(inbox.converter))}catch{unsavedConversions.set(q.id,inbox.converter);toast('Restored conversion draft is too large to autosave. Download it before closing.')}}drafts[q.id]=inbox.text;reviewStore[q.id]=inbox.review;metaStore[q.id]=inbox.meta||''}state.projects.unshift(q);state.active=q.id;upgradeWorkspace();resetView()},'Restored as a separate project.')}
 async function copyText(s){try{await navigator.clipboard.writeText(s);toast('Copied to clipboard.')}catch{modal('Copy text',field('Select and copy the text below','copy',s,'area'));$('[name=copy]').select()}}
 const visibility=['Overview','Venues','Schedule','Milestones','Visuals','Public remarks','Total quote','Vendor costs','Profit margins','Internal remarks','Awareness alerts','Client feedback','Client change log','Approval status'];
 function slides(){let q=p(),d=q.deck,t=totals(),out=[],show=(k,title,lines=[],images=[])=>{if(!d.show.includes(k))return;let rows=lines.filter(Boolean).flatMap(s=>String(s).match(/[\s\S]{1,290}/gu)||[]);if(!rows.length&&!images.length)return;
@@ -12299,7 +12347,7 @@ async function importFile(file,convert=false){
  if(!/\.(xlsx|xls|csv)$/i.test(file.name))return textFile(file,convert);
  if(file.size>24*1024*1024)throw Error('Choose a workbook under 24 MB.');
  let target=p().id;
- const sheets=/\.csv$/i.test(file.name)?[{name:'CSV',data:gridText((await file.text()).replace(/^\uFEFF/,''))}]:await excelRead(file);
+ const sheets=/\.csv$/i.test(file.name)?[{name:'CSV',data:csvFileRows(await file.text())}]:await excelRead(file);
  if(target!==p().id)return toast('Project changed. Choose the file again.');
  openMapping(sheets,file.name,convert)
 }
@@ -12349,7 +12397,7 @@ function mapSheetRows(rows,pairs,destination){
  for(let row of rows){
   let obj=Object.fromEntries(pairs.filter(([j])=>row[j]!=null&&String(row[j]).trim()!=='').map(([j,k])=>[k,row[j]]));
   if(!Object.keys(obj).length)continue;
-  if(['total','received'].includes(String(obj.name).toLowerCase())&&(!obj.status||obj.status==='Missing rates')&&!obj.currency&&obj.amount==null&&obj.planned==null&&obj.actual==null)continue;
+  if(['expenses','income'].includes(destination)&&['total','received'].includes(String(obj.name).toLowerCase())&&(!obj.status||obj.status==='Missing rates')&&!obj.currency&&obj.amount==null&&obj.planned==null&&obj.actual==null)continue;
   let kind=destination||guessKind(obj);let r=parseObject(obj,kind);r.item.source=Object.values(obj).join(' | ');r.mapped=Object.keys(obj);
   if(['expenses','income'].includes(r.k)&&!obj.currency&&!['planned','actual','amount'].some(k=>detectMoney(String(obj[k]??'')).match))r.item.currencyMissing=true;
   out.push(r)
@@ -12958,8 +13006,21 @@ async function exportEverything(){
  snapshot.conversions[q.id]=unsavedConversions.get(q.id)??readLocal('sortflow.converter.'+q.id)??'';
  for(const x of q.files){try{x.data=await imageData(await media(x.media))}catch{snapshot.unavailable.push([q.name,x.name])}}
  }
+ if(proEnabled()){
+  snapshot.backups=[];
+  try{
+   const {files}=await window.cloud.pro({action:'status'});
+   for(const {slot} of files){
+    try{
+     const {payload,label,saved}=await window.cloud.pro({action:'read',slot});
+     if(!payload)throw Error('Missing backup');
+     snapshot.backups.push({slot,label,saved,projectBackup:JSON.parse(payload)})
+    }catch{snapshot.unavailable.push(['Cloud backup',slot])}
+   }
+  }catch{snapshot.unavailable.push(['Cloud backups','Could not retrieve the list'])}
+ }
  download('SortFlow-account.json',JSON.stringify(snapshot,null,2),'application/json');
- toast(snapshot.unavailable.length?'Exported with missing images listed under unavailable.':'Account data exported.')
+ toast(snapshot.unavailable.length?'Partial export. See unavailable for missing images or cloud backups.':'Account data exported.')
 }
 session.wipe=async()=>{
  if(dbPromise)try{(await dbPromise).close()}catch{}
@@ -12972,11 +13033,18 @@ async function proPanel(action='status',slot,el){
  if(el)el.disabled=true;
  try{
  const call=async(action,options={})=>window.cloud.pro({action,slot,...options});
- if(action==='checkout'||action==='portal'){
+ if(action==='portal'){
+ const url=new URL((await call(action)).url);
+ if(url.origin!=='https://billing.stripe.com'||url.username||url.password)throw Error('Unexpected billing address.');
+ if(el&&!el.isConnected)return;
+ modal('Manage billing','<p>Open the Stripe portal to review payments or cancel your subscription. Your workspace stays open here.</p><a class="btn primary" target="_blank" rel="noopener noreferrer" href="'+e(url.href)+'">Open Stripe in a new tab</a>');
+ return
+ }
+ if(action==='checkout'){
  if(dirty||session.conflict())throw Error('Save your changes before leaving.');
  await session.requireSynced();
  const url=new URL((await call(action)).url);
- if(url.origin!==(action==='checkout'?'https://checkout.stripe.com':'https://billing.stripe.com'))throw Error('Unexpected billing address.');
+ if(url.origin!=='https://checkout.stripe.com'||url.username||url.password)throw Error('Unexpected billing address.');
  await session.requireSynced();
  if(el&&!el.isConnected)return;
  location.assign(url.href);return
@@ -13000,9 +13068,9 @@ async function proPanel(action='status',slot,el){
  const info=await call('status');
  const test=window.CLOUD_CONFIG.proTest===true;
  if(!test&&info.live!==true)throw Error('Live billing is not available yet.');
- const plan=info.ending?'Cancellation scheduled · Access continues until the end of the paid period.':info.active?'Pro is active':info.subscribed?'Review your subscription in Manage billing.':info.sales===false?'New subscriptions are paused.':'SortFlow Pro';
+ const plan=info.billingUnavailable?'Billing is temporarily unavailable. You can still access saved backups.':info.ending?'Cancellation scheduled · Access continues until the end of the paid period.':info.active?'Pro is active':info.subscribed?'Review your subscription in Manage billing.':info.sales===false?'New subscriptions are paused.':'SortFlow Pro';
  let body=(test?'<p><strong>Test mode · No real charges</strong></p>':'')+'<p><strong>'+plan+'</strong></p><p>US$9.99 per month, renewing monthly until canceled. Five manual project backups, 3 MB each, including images. Cancel in Manage billing. After cancellation you can still download and delete backups.</p><div class="actions">'+
- (!info.subscribed&&info.sales!==false?btn('pro',test?'Test subscription':'Subscribe · US$9.99/month','','btn primary','checkout'):'')+
+ (!info.billingUnavailable&&!info.subscribed&&info.sales!==false?btn('pro',test?'Test subscription':'Subscribe · US$9.99/month','','btn primary','checkout'):'')+
  (info.customer?btn('pro','Manage billing','','btn','portal'):'')+btn('pro','Refresh','','btn','status')+'</div>';
  for(let n=1;n<=5;n++){
  const f=info.files.find(x=>x.slot===n);
